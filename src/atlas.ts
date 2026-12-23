@@ -1,0 +1,789 @@
+import { ItemView, Menu, Notice, setIcon, type WorkspaceLeaf } from "obsidian"
+import type GurpsAtlas from "./main"
+import {
+  arrival,
+  calendarDate,
+  clamp,
+  darkness,
+  plan,
+  position,
+  stamp,
+  stopAt,
+  travelTime,
+  type Actor,
+  type Pin,
+  type Point,
+  type Scene
+} from "./model"
+import { editSheet, sheetPicker } from "./editor"
+import { instanceDialog, templateFor } from "./board"
+import { instantiate } from "./sheet"
+import { button, confirmAction, Dialog, asNumber, select, imageType, imageChoices, type Choice } from "./ui"
+
+export const VIEW = "gurps-atlas"
+const kinds: Choice[] = [
+  ["player", "Персонаж"],
+  ["npc", "NPC"],
+  ["enemy", "Враг"]
+]
+const icons = { player: "user", npc: "contact", enemy: "skull" }
+const uid = () => crypto.randomUUID()
+
+const distance = (km: number) => (km < 1 ? +(km * 1000).toFixed(2) + " м" : +km.toFixed(2) + " км")
+
+export class Atlas extends ItemView {
+  private get data() {
+    return this.plugin.data
+  }
+  private get map() {
+    return this.data.maps.find((m) => m.id === this.data.current)
+  }
+  private selected = new Set<string>()
+  private back: string[] = []
+  private cameras = new Map<string, { x: number; y: number; zoom: number }>()
+  private stage!: HTMLElement
+  private layer!: HTMLElement
+  private shade!: HTMLElement
+  private status!: HTMLElement
+  private time!: HTMLElement
+  private slider!: HTMLInputElement
+  private startLabel!: HTMLElement
+  private endLabel!: HTMLElement
+  private span = 1440
+  private start = 0
+  private fit = 1
+  private aspect = 0
+  private width = 0
+  private left = 0
+  private top = 0
+  private markers = new Map<Actor, HTMLElement>()
+  private observer?: ResizeObserver
+
+  constructor(
+    leaf: WorkspaceLeaf,
+    private plugin: GurpsAtlas
+  ) {
+    super(leaf)
+  }
+  getViewType() {
+    return VIEW
+  }
+  getDisplayText() {
+    return "Атлас GURPS"
+  }
+  getIcon() {
+    return "map"
+  }
+  async onOpen() {
+    this.render()
+  }
+  async onClose() {
+    this.observer?.disconnect()
+  }
+
+  private visit(id: string, push = true) {
+    if (!this.data.maps.some((m) => m.id === id)) return void new Notice("Карта не найдена")
+    if (push && this.map && this.map.id !== id) this.back.push(this.map.id)
+    this.data.current = id
+    this.selected.clear()
+    this.plugin.save()
+    this.render()
+  }
+  private url(path: string) {
+    const file = this.app.vault.getFileByPath(path)
+    return file ? this.app.vault.getResourcePath(file) : ""
+  }
+  private notes(): Choice[] {
+    return this.app.vault
+      .getMarkdownFiles()
+      .map((f) => {
+        const prefix = this.plugin.sheetId(f) ? "★ " : ""
+        return [f.path, prefix + f.path.slice(0, -3)] as Choice
+      })
+      .sort((a, b) => a[1].localeCompare(b[1], "ru"))
+  }
+  private editMap(existing?: Scene, floorOf?: Scene, pinAt?: Point) {
+    const dialog = new Dialog(
+      this.app,
+      existing ? "Настроить карту" : floorOf ? "Добавить этаж" : "Новая карта"
+    )
+    const name = dialog.input("Название", existing?.name, "Например, Старая крепость")
+    const image = dialog.pick(
+      "Изображение из хранилища",
+      [["", "Выберите файл"], ...imageChoices(this.app)],
+      existing?.image
+    )
+    const upload = dialog.form.createEl("input", {
+      type: "file",
+      attr: { accept: ".png,.svg,.jpg,.jpeg,.webp,.gif,.bmp,.avif" }
+    })
+    upload.onchange = () => {
+      if (upload.files?.length) image.value = ""
+    }
+    image.onchange = () => {
+      upload.value = ""
+    }
+    const size = dialog.input("Ширина всей карты в км", String(existing?.widthKm ?? floorOf?.widthKm ?? 100))
+    dialog.help(
+      "Для плана шириной 50 м укажите 0,05. Масштаб используется при создании маршрутов. Файл с диска копируется в папку «Карты»."
+    )
+    if (existing)
+      button(dialog.form, "Удалить карту", "trash-2", () => {
+        confirmAction(
+          this.app,
+          "Удалить карту «" +
+            existing.name +
+            "», её жетоны, маршруты и переходы на неё? Изображение останется в хранилище.",
+          () => {
+            this.data.maps = this.data.maps.filter((m) => m !== existing)
+            for (const map of this.data.maps) map.pins = map.pins.filter((p) => p.map !== existing.id)
+            for (const card of this.data.cards ?? []) if (card.map === existing.id) card.map = ""
+            if (this.data.turns) delete this.data.turns[existing.id]
+            this.back = this.back.filter((id) => id !== existing.id)
+            this.data.current = this.back.pop() ?? this.data.maps[0]?.id ?? ""
+            this.selected.clear()
+            dialog.close()
+            this.changed()
+          }
+        )
+      })
+    dialog.submit(existing ? "Сохранить" : "Создать", async () => {
+      const widthKm = asNumber(size, 0.000001, 10000000, false)
+      let path = image.value
+      const file = upload.files?.[0]
+      if (file) {
+        if (!imageType.test(file.name)) throw Error("Выберите изображение карты")
+        const vault = this.app.vault
+        if (!vault.getAbstractFileByPath("Карты")) await vault.createFolder("Карты")
+        path = "Карты/" + file.name
+        if (vault.getAbstractFileByPath(path)) path = "Карты/" + uid().slice(0, 8) + "-" + file.name
+        await vault.createBinary(path, await file.arrayBuffer())
+      }
+      if (!path) throw Error("Выберите изображение карты")
+      const title =
+        name.value.trim() ||
+        path
+          .split("/")
+          .pop()!
+          .replace(/\.[^.]+$/, "")
+      if (existing) {
+        Object.assign(existing, { image: path, name: title, widthKm })
+        this.changed()
+        return
+      }
+      const map: Scene = {
+        id: uid(),
+        name: title,
+        image: path,
+        widthKm,
+        building: floorOf?.building ?? uid(),
+        actors: [],
+        pins: []
+      }
+      if (pinAt && this.map)
+        this.map.pins.push({ id: uid(), name: title, point: pinAt, map: map.id, file: "" })
+      this.data.maps.push(map)
+      this.visit(map.id, !floorOf)
+    })
+  }
+  private changed() {
+    this.plugin.save()
+    this.render()
+  }
+  render() {
+    this.observer?.disconnect()
+    this.aspect = 0
+    this.markers.clear()
+    const root = this.contentEl
+    root.empty()
+    root.addClass("ga-root")
+    const map = this.map
+    for (const id of this.selected) if (!map?.actors.some((a) => a.id === id)) this.selected.delete(id)
+    const bar = root.createDiv({ cls: "ga-bar" })
+    if (map) {
+      const goBack = button(bar, "Назад", "arrow-left", () => this.visit(this.back.pop()!, false), true)
+      goBack.disabled = !this.back.length
+      const maps = select(
+        bar,
+        this.data.maps.map((m) => [m.id, m.name]),
+        map.id
+      )
+      maps.title = "Все карты"
+      maps.onchange = () => this.visit(maps.value)
+      button(bar, "Создать карту", "plus", () => this.editMap(), true)
+      button(bar, "Настроить карту", "settings-2", () => this.editMap(map), true)
+      button(bar, "Этаж", "layers", () => this.editMap(undefined, map))
+    }
+    button(bar, "Доска мастера", "panels-top-left", () => void this.plugin.board())
+    const sheets = button(bar, "Листы", "book-user", () => {
+      const menu = new Menu()
+      menu.addItem((i) =>
+        i
+          .setTitle("Редактор персонажей")
+          .setIcon("pencil")
+          .onClick(() => sheetPicker(this.plugin))
+      )
+      menu.addItem((i) =>
+        i
+          .setTitle("Импорт из GMentor")
+          .setIcon("download")
+          .onClick(() => this.plugin.character(true))
+      )
+      menu.addItem((i) =>
+        i
+          .setTitle("Создать лист")
+          .setIcon("plus")
+          .onClick(() => this.plugin.character(false))
+      )
+      menu.addSeparator()
+      for (const f of this.app.vault
+        .getMarkdownFiles()
+        .filter((f) => this.plugin.sheetId(f))
+        .sort((a, b) => a.path.localeCompare(b.path, "ru")))
+        menu.addItem((i) =>
+          i
+            .setTitle(f.path.replace(/^Персонажи\//, "").slice(0, -3))
+            .setIcon("user")
+            .onClick(() => void this.plugin.openNote(f.path))
+        )
+      const rect = sheets.getBoundingClientRect()
+      menu.showAtPosition({ x: rect.left, y: rect.bottom })
+    })
+    button(bar, "Кубики", "dices", () => this.plugin.dice()).addClass("mod-cta")
+    if (!map) {
+      const intro = root.createDiv({ cls: "ga-intro" })
+      setIcon(intro.createDiv(), "map")
+      intro.createEl("h2", { text: "Атлас кампании" })
+      intro.createEl("p", {
+        text: "Выберите изображение мира, города или здания и задайте его ширину. Карты можно связать переходами."
+      })
+      button(intro, "Создать карту", "plus", () => this.editMap()).addClass("mod-cta")
+      return
+    }
+    const stage = (this.stage = root.createDiv({ cls: "ga-stage" }))
+    this.layer = stage.createDiv({ cls: "ga-layer" })
+    const image = this.layer.createEl("img")
+    image.draggable = false
+    this.shade = this.layer.createDiv({ cls: "ga-night" })
+    const tools = stage.createDiv({ cls: "ga-tools" })
+    button(tools, "Приблизить", "plus", () => this.zoom(1.5), true)
+    button(tools, "Отдалить", "minus", () => this.zoom(1 / 1.5), true)
+    button(tools, "Вся карта", "maximize", () => this.reset(), true)
+    const floors = this.data.maps.filter((m) => m.building === map.building)
+    if (floors.length > 1) {
+      const list = stage.createDiv({ cls: "ga-floors" })
+      for (const m of floors) {
+        const b = button(list, m.name, "layers", () => this.visit(m.id, false))
+        if (m === map) b.addClass("mod-cta")
+      }
+    }
+    this.status = root.createDiv({ cls: "ga-status" })
+    this.timeline(root)
+    const loading = stage.createDiv({ cls: "ga-loading", text: "Загрузка карты…" })
+    image.onload = () => {
+      if (stage !== this.stage || !stage.isConnected) return
+      loading.remove()
+      this.aspect = image.naturalWidth / image.naturalHeight
+      this.observer = new ResizeObserver(() => this.layout())
+      this.observer.observe(stage)
+      this.layout()
+      this.populate(map)
+      this.interactions(map)
+    }
+    image.onerror = () => loading.setText("Изображение недоступно. Выберите файл в настройках карты.")
+    image.src = this.url(map.image)
+  }
+
+  private reset() {
+    this.cameras.delete(this.map!.id)
+    this.layout()
+  }
+  private layout() {
+    if (!this.aspect || !this.stage.clientWidth || !this.stage.clientHeight) return
+    const w = this.stage.clientWidth,
+      h = this.stage.clientHeight
+    this.fit = Math.min(w, h * this.aspect)
+    const camera = this.cameras.get(this.map!.id) ?? { x: 0.5, y: 0.5, zoom: 1 }
+    this.width = this.fit * camera.zoom
+    this.left = w / 2 - camera.x * this.width
+    this.top = h / 2 - (camera.y * this.width) / this.aspect
+    this.layer.style.width = this.width + "px"
+    this.layer.style.height = this.width / this.aspect + "px"
+    this.layer.style.transform = `translate(${this.left}px,${this.top}px)`
+    this.draw()
+  }
+  private point(x: number, y: number) {
+    return { x: (x - this.left) / this.width, y: ((y - this.top) * this.aspect) / this.width }
+  }
+  private zoom(factor: number, x = this.stage.clientWidth / 2, y = this.stage.clientHeight / 2) {
+    if (!this.aspect) return
+    const anchor = this.point(x, y)
+    const zoom = clamp((this.width / this.fit) * factor, 0.3, 300)
+    const width = this.fit * zoom
+    this.cameras.set(this.map!.id, {
+      x: clamp(anchor.x + (this.stage.clientWidth / 2 - x) / width, 0, 1),
+      y: clamp(anchor.y + ((this.stage.clientHeight / 2 - y) * this.aspect) / width, 0, 1),
+      zoom
+    })
+    this.layout()
+  }
+  private interactions(map: Scene) {
+    const stage = this.stage
+    const coords = (e: MouseEvent) => {
+      const rect = stage.getBoundingClientRect()
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top }
+    }
+    const onControl = (e: MouseEvent) => (e.target as Element).closest("button,.ga-tools,.ga-floors")
+    stage.onwheel = (e) => {
+      e.preventDefault()
+      const p = coords(e)
+      this.zoom(Math.exp(-clamp(e.deltaY, -240, 240) * 0.002), p.x, p.y)
+    }
+    stage.onpointerdown = (e) => {
+      if (e.button !== 0 || onControl(e)) return
+      stage.setPointerCapture(e.pointerId)
+      const a = coords(e)
+      const center = this.point(stage.clientWidth / 2, stage.clientHeight / 2)
+      const box = e.shiftKey ? stage.createDiv({ cls: "ga-box" }) : null
+      let moved = false
+      stage.onpointermove = (move) => {
+        const b = coords(move),
+          dx = b.x - a.x,
+          dy = b.y - a.y
+        if (Math.hypot(dx, dy) < 3 && !moved) return
+        moved = true
+        if (box) {
+          Object.assign(box.style, {
+            left: Math.min(a.x, b.x) + "px",
+            top: Math.min(a.y, b.y) + "px",
+            width: Math.abs(dx) + "px",
+            height: Math.abs(dy) + "px"
+          })
+        } else {
+          this.cameras.set(map.id, {
+            x: clamp(center.x - dx / this.width, 0, 1),
+            y: clamp(center.y - (dy * this.aspect) / this.width, 0, 1),
+            zoom: this.width / this.fit
+          })
+          this.layout()
+        }
+      }
+      stage.onlostpointercapture = () => {
+        box?.remove()
+        stage.onpointerup = stage.onpointermove = null
+      }
+      stage.onpointerup = (up) => {
+        if (!moved && !box) this.selected.clear()
+        if (box) {
+          const b = coords(up)
+          const start = this.point(a.x, a.y),
+            end = this.point(b.x, b.y)
+          for (const actor of map.actors) {
+            const p = position(actor, this.data.minute)
+            if ((p.x - start.x) * (p.x - end.x) <= 0 && (p.y - start.y) * (p.y - end.y) <= 0)
+              this.selected.add(actor.id)
+          }
+        }
+        this.draw()
+      }
+    }
+    stage.oncontextmenu = (e) => {
+      e.preventDefault()
+      if (onControl(e)) return
+      const p = coords(e),
+        target = this.point(p.x, p.y)
+      if (target.x < 0 || target.y < 0 || target.x > 1 || target.y > 1) return
+      const menu = new Menu()
+      const group = map.actors.filter((a) => this.selected.has(a.id))
+      if (group.length) {
+        menu.addItem((i) =>
+          i
+            .setTitle("Перемещение · " + group.length)
+            .setIcon("route")
+            .onClick(() => this.move(group, target))
+        )
+        menu.addItem((i) =>
+          i
+            .setTitle("Остановить здесь и сейчас")
+            .setIcon("pause")
+            .onClick(() => {
+              for (const actor of group) stopAt(actor, this.data.minute)
+              this.changed()
+            })
+        )
+        menu.addSeparator()
+      }
+      menu.addItem((i) =>
+        i
+          .setTitle("Добавить жетон")
+          .setIcon("user-plus")
+          .onClick(() => this.actor(map, target))
+      )
+      menu.addItem((i) =>
+        i
+          .setTitle("Переход на новую карту")
+          .setIcon("map-plus")
+          .onClick(() => this.editMap(undefined, undefined, target))
+      )
+      menu.addItem((i) =>
+        i
+          .setTitle("Ссылка на карту или заметку")
+          .setIcon("map-pin")
+          .onClick(() => this.pin(map, target))
+      )
+      menu.showAtMouseEvent(e)
+    }
+  }
+
+  private actor(map: Scene, origin: Point, actor?: Actor) {
+    const dialog = new Dialog(this.app, actor ? "Настроить жетон" : "Новый жетон")
+    const name = dialog.input("Имя", actor?.name, "Можно взять из заметки")
+    const kind = dialog.pick("Тип", kinds, actor?.kind ?? "player")
+    const file = dialog.pick(
+      "Лист или заметка",
+      [["", "Без привязки"], ...this.notes()],
+      actor && this.plugin.resolve(actor)?.path
+    )
+    const portrait = dialog.pick(
+      "Портрет",
+      [["", "Из листа или значок типа"], ...imageChoices(this.app)],
+      actor?.portrait
+    )
+    const count = actor ? null : dialog.input("Количество жетонов", "1")
+    const previous = file.value
+    dialog.help(
+      actor
+        ? "При смене листа параметры экземпляра будут созданы заново."
+        : "Диапазоны из листа разыгрываются отдельно для каждого жетона."
+    )
+    dialog.submit("Сохранить", async () => {
+      const note = this.app.vault.getFileByPath(file.value)
+      const title = name.value.trim() || note?.basename
+      if (!title) throw Error("Укажите имя или выберите заметку")
+      const fields = {
+        name: title,
+        kind: kind.value as Actor["kind"],
+        file: file.value,
+        portrait: portrait.value,
+        sheetId: note ? this.plugin.sheetId(note) : ""
+      }
+      if (actor) {
+        if (previous !== file.value || !actor.instance) {
+          const sheet = await templateFor(this.plugin, fields.file)
+          actor.instance = sheet ? instantiate(sheet) : undefined
+        }
+        Object.assign(actor, fields)
+      } else {
+        const n = count ? asNumber(count, 1, 100) : 1
+        const columns = Math.ceil(Math.sqrt(n))
+        const dx = Math.min(64 / this.width, 0.85 / columns)
+        const dy = Math.min((78 * this.aspect) / this.width, 0.85 / columns)
+        const x = Math.min(origin.x, 1 - (columns - 1) * dx)
+        const y = Math.min(origin.y, 1 - (Math.ceil(n / columns) - 1) * dy)
+        const created: Actor[] = []
+        const sheet = await templateFor(this.plugin, fields.file)
+        for (let i = 0; i < n; i++) {
+          const point = { x: x + (i % columns) * dx, y: y + Math.floor(i / columns) * dy }
+          const instance = sheet ? instantiate(sheet) : undefined
+          created.push({
+            ...fields,
+            name: n === 1 ? title : title + " " + (i + 1),
+            origin: point,
+            id: uid(),
+            legs: [],
+            instance
+          })
+        }
+        map.actors.push(...created)
+        this.selected = new Set(created.map((a) => a.id))
+      }
+      this.changed()
+    })
+  }
+  private pin(map: Scene, point: Point, pin?: Pin) {
+    const dialog = new Dialog(this.app, "Метка на карте")
+    const name = dialog.input("Подпись", pin?.name)
+    const scene = dialog.pick(
+      "Карта",
+      [
+        ["", "Выберите карту"],
+        ...this.data.maps.filter((m) => m !== map).map((m) => [m.id, m.name] as Choice)
+      ],
+      pin?.map
+    )
+    const note = dialog.pick("Или заметка", [["", "Выберите заметку"], ...this.notes()], pin?.file)
+    note.onchange = () => {
+      if (note.value) scene.value = ""
+    }
+    scene.onchange = () => {
+      if (scene.value) note.value = ""
+    }
+    dialog.submit("Сохранить", () => {
+      const fallback =
+        this.data.maps.find((m) => m.id === scene.value)?.name ||
+        this.app.vault.getFileByPath(note.value)?.basename
+      if (!fallback) throw Error("Выберите карту или заметку")
+      const fields = { name: name.value.trim() || fallback, map: scene.value, file: note.value }
+      if (pin) Object.assign(pin, fields)
+      else map.pins.push({ ...fields, point, id: uid() })
+      this.changed()
+    })
+  }
+  private move(group: Actor[], destination: Point) {
+    const now = this.data.minute
+    const route = plan(group, destination, now, this.map!.widthKm, this.aspect)
+    if (!route.km) return void new Notice("Выберите другую точку")
+    const dialog = new Dialog(this.app, "Перемещение · " + distance(route.km))
+    dialog.help(group.map((a) => a.name).join(", "))
+    const speed = dialog.input("Скорость в км/ч", "5")
+    const info = dialog.help("")
+    const update = () => {
+      const duration = (route.km * 60) / Number(speed.value.replace(",", "."))
+      info.setText(
+        duration > 0 && Number.isFinite(duration)
+          ? "В пути " + travelTime(duration) + " · прибытие " + stamp(this.data, arrival(now + duration))
+          : "Проверьте скорость"
+      )
+    }
+    speed.oninput = update
+    update()
+    if (group.some((a) => (a.legs.at(-1)?.end ?? 0) > now))
+      dialog.help("Новый курс заменит будущую часть маршрута выделенных жетонов.")
+    if (group.length > 1)
+      dialog.help(
+        "Группа сохранит строй. У края карты она остановится, когда первый жетон достигнет границы."
+      )
+    dialog.submit("Задать маршрут", () => {
+      const end = route.apply(asNumber(speed, 0.0001, 1e7, false))
+      if (end - now < 1 && this.span > 1) {
+        this.span = 1
+        this.start = now
+      } else if (end > this.start + this.span) {
+        this.start = Math.floor(now)
+        this.span = Math.max(60, Math.ceil(end - this.start))
+      }
+      this.changed()
+    })
+  }
+
+  private place(el: HTMLElement, p: Point) {
+    el.style.left = p.x * 100 + "%"
+    el.style.top = p.y * 100 + "%"
+  }
+  private populate(map: Scene) {
+    for (const pin of map.pins) {
+      const el = button(this.layer, pin.name, pin.map ? "door-open" : "file-text", () => {
+        if (pin.map) this.visit(pin.map)
+        else void this.plugin.openNote(pin.file)
+      })
+      el.addClass("ga-pin")
+      this.place(el, pin.point)
+      el.oncontextmenu = (e) => {
+        e.preventDefault()
+        const menu = new Menu()
+        menu.addItem((i) => i.setTitle("Изменить метку").onClick(() => this.pin(map, pin.point, pin)))
+        menu.addItem((i) =>
+          i.setTitle("Удалить метку").onClick(() => {
+            map.pins = map.pins.filter((p) => p !== pin)
+            this.changed()
+          })
+        )
+        menu.showAtMouseEvent(e)
+      }
+    }
+    for (const actor of map.actors) {
+      const marker = this.layer.createEl("button", {
+        cls: "ga-token ga-" + actor.kind,
+        attr: { "aria-label": actor.name }
+      })
+      const note = this.plugin.resolve(actor)
+      const auto = note && this.app.metadataCache.getFileCache(note)?.frontmatter?.["gurps-portrait"]
+      const src = this.url(actor.portrait || (typeof auto === "string" ? auto : ""))
+      if (src) marker.createEl("img", { attr: { src } })
+      else setIcon(marker.createSpan({ cls: "ga-symbol" }), icons[actor.kind])
+      const state = actor.instance
+      const name = marker.createSpan({ cls: "ga-name", text: actor.name })
+      if (state)
+        name.createSpan({
+          cls: state.hp <= state.stats.HP / 3 ? "ga-low" : "",
+          text: " · " + state.hp + "/" + state.stats.HP + " HP"
+        })
+      marker.onclick = (e) => {
+        const multi = e.ctrlKey || e.metaKey || e.shiftKey
+        if (!multi) this.selected.clear()
+        if (multi && this.selected.has(actor.id)) this.selected.delete(actor.id)
+        else this.selected.add(actor.id)
+        this.draw()
+      }
+      const open = () => void this.plugin.openNote(this.plugin.resolve(actor)?.path ?? "")
+      if (actor.instance && actor.kind !== "player")
+        marker.ondblclick = () => instanceDialog(this.plugin, actor)
+      else if (actor.file) marker.ondblclick = open
+      marker.oncontextmenu = (e) => {
+        e.preventDefault()
+        const menu = new Menu()
+        menu.addItem((i) =>
+          i
+            .setTitle("Параметры экземпляра")
+            .setIcon("heart")
+            .onClick(() => instanceDialog(this.plugin, actor))
+        )
+        if (note && this.plugin.sheetId(note))
+          menu.addItem((i) =>
+            i
+              .setTitle("Редактировать исходный лист")
+              .setIcon("pencil")
+              .onClick(() => void editSheet(this.plugin, note))
+          )
+        if (actor.file) menu.addItem((i) => i.setTitle("Открыть лист").setIcon("book-open").onClick(open))
+        menu.addItem((i) => i.setTitle("Настроить жетон").onClick(() => this.actor(map, actor.origin, actor)))
+        if (actor.legs.length) {
+          menu.addItem((i) =>
+            i.setTitle("К прибытию").onClick(() => this.jump(arrival(actor.legs.at(-1)!.end)))
+          )
+          menu.addItem((i) =>
+            i.setTitle("Остановить").onClick(() => {
+              stopAt(actor, this.data.minute)
+              this.changed()
+            })
+          )
+        }
+        menu.addItem((i) =>
+          i.setTitle("Удалить жетон").onClick(() => {
+            confirmAction(this.app, "Удалить жетон «" + actor.name + "» и его маршруты?", () => {
+              this.selected.delete(actor.id)
+              map.actors = map.actors.filter((a) => a !== actor)
+              this.changed()
+            })
+          })
+        )
+        menu.showAtMouseEvent(e)
+      }
+      this.markers.set(actor, marker)
+    }
+    this.draw()
+  }
+  private draw() {
+    this.shade.style.opacity = String(darkness(this.data.minute))
+    this.time.setText(stamp(this.data))
+    const info: string[] = []
+    this.layer.querySelectorAll(".ga-route").forEach((el) => el.remove())
+    for (const [actor, marker] of this.markers) {
+      const p = position(actor, this.data.minute)
+      this.place(marker, p)
+      const selected = this.selected.has(actor.id)
+      marker.toggleClass("is-chosen", selected)
+      const end = actor.legs.at(-1)?.end
+      const summary = end && end > this.data.minute ? " → " + stamp(this.data, arrival(end)) : ""
+      marker.title = actor.name + summary
+      if (selected) info.push(marker.title)
+      for (const leg of actor.legs) {
+        if (leg.end <= this.data.minute && !selected) continue
+        const start = selected || leg.start >= this.data.minute ? leg.from : p
+        const dx = (leg.to.x - start.x) * this.width
+        const dy = ((leg.to.y - start.y) * this.width) / this.aspect
+        const line = this.layer.createDiv({ cls: "ga-route ga-" + actor.kind })
+        this.place(line, start)
+        line.style.width = Math.hypot(dx, dy) + "px"
+        line.style.transform = "rotate(" + Math.atan2(dy, dx) + "rad)"
+        line.toggleClass("ga-past", leg.end <= this.data.minute)
+      }
+    }
+    this.status.setText(
+      info.length
+        ? info.join(" · ") + "   |   ПКМ по карте — перемещение"
+        : "ПКМ — жетон или переход   ·   Ctrl + клик / Shift + рамка — группа   ·   Двойной клик — параметры или лист"
+    )
+  }
+
+  private jump(minute: number) {
+    this.data.minute = Math.max(0, minute)
+    if (minute < this.start || minute > this.start + this.span)
+      this.start = Math.max(0, Math.floor(this.data.minute / this.span) * this.span)
+    this.range()
+    this.draw()
+    this.plugin.save()
+  }
+  private range() {
+    this.slider.min = String(Math.round(this.start * 60))
+    this.slider.max = String(Math.round((this.start + this.span) * 60))
+    this.slider.value = String(Math.round(this.data.minute * 60))
+    this.startLabel.setText(stamp(this.data, this.start, this.span < 60))
+    this.endLabel.setText(stamp(this.data, this.start + this.span, this.span < 60))
+  }
+  private timeline(root: HTMLElement) {
+    if (this.data.minute < this.start || this.data.minute > this.start + this.span)
+      this.start = Math.floor(this.data.minute / this.span) * this.span
+    const bar = root.createDiv({ cls: "ga-timeline" })
+    this.time = bar.createEl("button", { cls: "ga-clock", text: stamp(this.data) })
+    this.time.title = "Изменить дату и время кампании"
+    this.time.onclick = () => {
+      const dialog = new Dialog(this.app, "Дата и время кампании")
+      const minute = this.data.minute
+      const today = Math.floor(minute / 1440)
+      const date = dialog.input("Игровая дата", calendarDate(this.data.epoch!, today))
+      date.type = "date"
+      const mode = dialog.pick(
+        "Календарь",
+        [
+          ["set", "Назначить дату текущему дню"],
+          ["jump", "Перемотать к выбранной дате"]
+        ],
+        "set"
+      )
+      dialog.help(
+        "День 1 — " +
+          stamp(this.data, 0, false).split(" · ")[0] +
+          ". Назначение даты сдвигает календарь всей кампании. Перемотка двигает жетоны."
+      )
+      const hour = dialog.input("Часы", String(Math.floor(minute / 60) % 24))
+      const mins = dialog.input("Минуты", String(Math.floor(minute) % 60))
+      const seconds = dialog.input("Секунды", String(Math.round(minute * 60) % 60))
+      dialog.submit("Применить", () => {
+        const time = asNumber(hour, 0, 23) * 60 + asNumber(mins, 0, 59) + asNumber(seconds, 0, 59) / 60
+        if (!/^\d{4}-/.test(date.value)) throw Error("Выберите дату с годом от 0001 до 9999")
+        const day =
+          mode.value === "set" ? today : (Date.parse(date.value) - Date.parse(this.data.epoch!)) / 86400000
+        if (day < 0) throw Error("Дата раньше начала кампании. Назначьте её текущему дню.")
+        if (mode.value === "set") this.data.epoch = calendarDate(date.value, -today)
+        this.jump(day * 1440 + time)
+      })
+    }
+    const shift = (direction: number) => {
+      const next = Math.max(0, this.start + direction * this.span)
+      const minute = this.data.minute + next - this.start
+      this.start = next
+      this.jump(next === 0 && minute === this.data.minute && direction < 0 ? 0 : minute)
+    }
+    button(bar, "Предыдущий интервал", "chevron-left", () => shift(-1), true)
+    const track = bar.createDiv({ cls: "ga-track" })
+    this.slider = track.createEl("input", {
+      type: "range",
+      attr: { step: "1", "aria-label": "Время кампании" }
+    })
+    this.startLabel = track.createSpan()
+    this.endLabel = track.createSpan()
+    this.slider.oninput = () => {
+      this.data.minute = Number(this.slider.value) / 60
+      this.draw()
+    }
+    this.slider.onchange = () => this.plugin.save()
+    this.range()
+    button(bar, "Следующий интервал", "chevron-right", () => shift(1), true)
+    const spans: Choice[] = [
+      ["1", "Минута"],
+      ["10", "10 минут"],
+      ["60", "Час"],
+      ["1440", "Сутки"],
+      ["10080", "Неделя"],
+      ["43200", "30 дней"]
+    ]
+    if (!spans.some(([value]) => +value === this.span)) spans.push([String(this.span), "До прибытия"])
+    const span = select(bar, spans, String(this.span))
+    span.onchange = () => {
+      this.span = Number(span.value)
+      this.start = Math.floor(this.data.minute / this.span) * this.span
+      this.range()
+    }
+  }
+}

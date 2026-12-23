@@ -1,0 +1,396 @@
+import { ItemView, Notice, stringifyYaml, type TFile, type WorkspaceLeaf } from "obsidian"
+import type GurpsAtlas from "./main"
+import { stamp } from "./model"
+import { interval, isoMinute, segment } from "./calendar"
+import { button, Dialog, select, type Choice } from "./ui"
+
+export const PLAN = "gurps-plan"
+const kinds = ["Событие", "Задание", "Сцена", "Улика", "Заметка"]
+const states = ["В планах", "В процессе", "Готово", "Отменено"]
+const options = (a: string[]): Choice[] => a.map((v) => [v, v])
+type Row = {
+  file?: TFile
+  title: string
+  track: string
+  kind: string
+  status: string
+  start: number
+  end: number
+  map: string
+  links: string[]
+  detail?: string
+}
+
+function dateText(epoch: string, n: number) {
+  const [date, time] = isoMinute(epoch, n).split("T")
+  return date.split("-").reverse().join(".") + " " + time
+}
+
+function collect(p: GurpsAtlas) {
+  const rows: Row[] = [],
+    errors: TFile[] = []
+  for (const file of p.app.vault.getMarkdownFiles()) {
+    const fm = p.app.metadataCache.getFileCache(file)?.frontmatter
+    if (!fm?.["gm-kind"]) continue
+    try {
+      rows.push({
+        file,
+        title: String(fm["gm-title"] || file.basename),
+        track: String(fm["gm-track"] || "Основная линия"),
+        kind: String(fm["gm-kind"]),
+        status: String(fm["gm-status"] || states[0]),
+        map: String(fm["gm-map"] || ""),
+        links: [].concat(fm["gm-links"] ?? []).map(String),
+        ...interval(p.data.epoch!, String(fm["gm-start"] ?? ""), String(fm["gm-end"] ?? ""))
+      })
+    } catch {
+      errors.push(file)
+    }
+  }
+  for (const c of p.data.cards ?? []) {
+    if (c.at === undefined) continue
+    rows.push({
+      title: c.title,
+      track: "Журнал доски",
+      kind: kinds[0],
+      status: states[2],
+      map: c.map,
+      start: c.at,
+      end: c.at,
+      links: c.file ? ["[[" + c.file + "]]"] : [],
+      detail: c.text
+    })
+  }
+  rows.sort((a, b) => a.start - b.start || a.title.localeCompare(b.title))
+  return { rows, errors }
+}
+
+export function planDialog(p: GurpsAtlas, kind: string, existing?: Row, track = "", minute = p.data.minute) {
+  const d = new Dialog(p.app, existing ? "Изменить запись" : "План кампании · " + kind)
+  d.modalEl.addClass("ga-plan-modal")
+  const epoch = p.data.epoch!
+  const title = d.input("Название", existing?.title)
+  const type = d.pick("Вид", options(kinds), kind)
+  const status = d.pick("Состояние", options(states), existing?.status ?? states[0])
+  const lane = d.input("Сюжетная линия", existing?.track || track || "Основная линия")
+  const list = d.form.createEl("datalist", { attr: { id: crypto.randomUUID() } })
+  for (const name of new Set(collect(p).rows.map((r) => r.track))) list.createEl("option", { value: name })
+  lane.setAttribute("list", list.id)
+  const start = d.input("Начало", isoMinute(epoch, existing?.start ?? minute))
+  const end = d.input(
+    "Конец · необязательно",
+    existing && existing.start !== existing.end ? isoMinute(epoch, existing.end) : ""
+  )
+  start.type = end.type = "datetime-local"
+  const map = d.pick(
+    "Карта",
+    [["", "Без карты"], ...p.data.maps.map((m) => [m.id, m.name] as Choice)],
+    existing?.map ?? p.data.current
+  )
+  const links = new Set(existing?.links ?? [])
+  const files = p.app.vault
+    .getMarkdownFiles()
+    .filter((f) => f !== existing?.file)
+    .sort((a, b) => a.path.localeCompare(b.path))
+  const add = d.pick("Связать с заметкой", [
+    ["", "Выбрать персонажа, задание или заметку…"],
+    ...files.map((f) => [f.path, f.path.slice(0, -3)] as Choice)
+  ])
+  const chips = d.form.createDiv({ cls: "ga-tabs" })
+  function draw() {
+    chips.empty()
+    for (const link of links)
+      button(chips, link, "x", () => {
+        links.delete(link)
+        draw()
+      })
+  }
+  draw()
+  add.onchange = () => {
+    if (add.value) links.add("[[" + add.value.slice(0, -3) + "]]")
+    add.value = ""
+    draw()
+  }
+  const body = existing
+    ? null
+    : d.form.createEl("textarea", { placeholder: "Описание, цели, условия или подсказки для мастера" })
+  if (existing) d.help("Описание и задачи редактируются в самой заметке.")
+  d.submit(existing ? "Сохранить" : "Создать заметку", async () => {
+    const name = title.value.trim()
+    if (!name || !lane.value.trim()) throw Error("Заполните название и сюжетную линию")
+    interval(epoch, start.value, end.value)
+    const fields = {
+      "gm-title": name,
+      "gm-kind": type.value,
+      "gm-status": status.value,
+      "gm-track": lane.value.trim(),
+      "gm-start": start.value,
+      "gm-end": end.value,
+      "gm-map": map.value,
+      "gm-links": [...links]
+    }
+    if (existing?.file) {
+      await p.app.fileManager.processFrontMatter(existing.file, (fm) => Object.assign(fm, fields))
+    } else {
+      const path = await p.sheetPath(name, "Кампания")
+      const meta = stringifyYaml({ tags: ["gurps/campaign"], "gm-id": crypto.randomUUID(), ...fields })
+      const content =
+        "---\n" +
+        meta.trimEnd() +
+        "\n---\n\n" +
+        (body?.value.trim() || "") +
+        (type.value === "Задание" ? "\n\n## Этапы\n\n- [ ] " : "") +
+        "\n"
+      await p.app.vault.create(path + ".md", content)
+    }
+    new Notice(existing ? "План обновлён" : "В план добавлено · " + name)
+  })
+}
+
+export async function showPlan(p: GurpsAtlas) {
+  const ws = p.app.workspace
+  let leaf = ws.getLeavesOfType(PLAN)[0]
+  if (!leaf) {
+    leaf = ws.getLeaf("tab")
+    await leaf.setViewState({ type: PLAN, active: true })
+  }
+  await ws.revealLeaf(leaf)
+}
+
+export class Planner extends ItemView {
+  private lane = ""
+  private filter = ""
+  private query = ""
+  private step = 1440
+  private base?: number
+  private table!: HTMLElement
+  constructor(
+    leaf: WorkspaceLeaf,
+    private p: GurpsAtlas
+  ) {
+    super(leaf)
+  }
+  getDisplayText() {
+    return "План кампании"
+  }
+  getViewType() {
+    return PLAN
+  }
+  getIcon() {
+    return "gantt-chart"
+  }
+  async onOpen() {
+    this.contentEl.addClass("ga-plan")
+    this.registerEvent(this.app.metadataCache.on("resolved", () => this.render()))
+    this.registerEvent(
+      this.app.metadataCache.on("changed", (_file, _text, cache) => {
+        if (cache.frontmatter?.["gm-kind"]) this.render()
+      })
+    )
+    this.registerEvent(this.app.vault.on("delete", () => this.render()))
+    this.registerEvent(this.app.vault.on("rename", () => this.render()))
+    this.render()
+  }
+  render() {
+    const root = this.contentEl
+    if (root.querySelector("input:focus")) {
+      this.draw()
+      return
+    }
+    root.empty()
+    const header = root.createDiv({ cls: "ga-plan-head" })
+    header.createEl("h2", { text: this.getDisplayText() })
+    button(header, "Событие", "calendar-plus", () =>
+      planDialog(this.p, kinds[0], undefined, this.lane, this.base ?? this.p.data.minute)
+    ).addClass("mod-cta")
+    button(header, "Задание", "list-plus", () =>
+      planDialog(this.p, kinds[1], undefined, this.lane, this.base ?? this.p.data.minute)
+    )
+    button(header, "Заметка", "notebook-pen", () =>
+      planDialog(this.p, kinds[4], undefined, this.lane, this.base ?? this.p.data.minute)
+    )
+    const bar = root.createDiv({ cls: "ga-tabs" })
+    const { rows, errors } = collect(this.p)
+    const names = [...new Set(rows.map((r) => r.track))]
+    if (!names.includes(this.lane)) this.lane = ""
+    const lane = select(bar, [["", "Все линии"], ...options(names)], this.lane)
+    lane.onchange = () => {
+      this.lane = lane.value
+      this.draw()
+    }
+    const status = select(bar, [["", "Все состояния"], ...options(states)], this.filter)
+    status.onchange = () => {
+      this.filter = status.value
+      this.draw()
+    }
+    const search = bar.createEl("input", {
+      type: "search",
+      value: this.query,
+      placeholder: "Название, вид, связь…"
+    })
+    search.oninput = () => {
+      this.query = search.value
+      this.draw()
+    }
+    const scale = select(
+      bar,
+      [
+        ["60", "Часы"],
+        ["1440", "Дни"],
+        ["10080", "Недели"]
+      ],
+      String(this.step)
+    )
+    scale.onchange = () => {
+      this.step = Number(scale.value)
+      this.draw()
+    }
+    for (const file of errors)
+      button(
+        root,
+        "Проверьте даты · " + file.basename,
+        "triangle-alert",
+        () => void this.p.openNote(file.path)
+      )
+    this.table = root.createDiv({ cls: "ga-plan-body" })
+    this.draw()
+  }
+  private draw() {
+    const root = this.table
+    if (!root) return
+    const data = this.p.data,
+      epoch = data.epoch!
+    const center = this.base ?? data.minute
+    const count = this.step === 60 ? 12 : 10
+    const left = (Math.floor(center / this.step) - 1) * this.step,
+      span = this.step * count
+    const { rows } = collect(this.p)
+    const visible = rows.filter(
+      (r) =>
+        (!this.lane || r.track === this.lane) &&
+        (!this.filter || r.status === this.filter) &&
+        [r.title, r.track, r.kind, ...r.links]
+          .join(" ")
+          .toLowerCase()
+          .includes(this.query.trim().toLowerCase())
+    )
+    root.empty()
+    const nav = root.createDiv({ cls: "ga-plan-head" })
+    const shift = (by: number) => {
+      this.base = center + by
+      this.draw()
+    }
+    button(nav, "Назад", "chevron-left", () => shift(-span), true)
+    nav.createEl("strong", {
+      text: dateText(epoch, left).split(" ")[0] + " — " + dateText(epoch, left + span - 1).split(" ")[0]
+    })
+    button(nav, "Вперёд", "chevron-right", () => shift(span), true)
+    button(nav, "Сейчас · " + stamp(data, data.minute, false), "clock", () => {
+      this.base = undefined
+      this.draw()
+    })
+    const board = root.createDiv({ cls: "ga-gantt" })
+    board.style.setProperty("--ga-cols", String(count))
+    const line = (cls = "") => board.createDiv({ cls: "ga-plan-row " + cls })
+    const labels = line("ga-plan-labels")
+    labels.createSpan({ text: "Записи · " + visible.length })
+    const ticks = labels.createDiv({ cls: "ga-plan-ticks" })
+    for (let i = 0; i < count; i++) {
+      const at = left + this.step * i
+      const value = dateText(epoch, at)
+      const tick = button(ticks, this.step === 60 ? value.slice(-5) : value.slice(0, 5), "", () =>
+        planDialog(this.p, kinds[0], undefined, this.lane, at)
+      )
+      tick.title = "Добавить событие · " + value
+      tick.toggleClass("is-now", data.minute >= at && data.minute < at + this.step)
+    }
+    if (!visible.length)
+      root.createDiv({
+        cls: "ga-empty",
+        text: rows.length
+          ? "Нет записей по заданным фильтрам"
+          : "Нажмите на дату или создайте задание. Для параллельного сюжета укажите другое название линии."
+      })
+    for (const name of new Set(visible.map((r) => r.track))) {
+      const section = line("ga-plan-track")
+      section.createEl("strong", { text: name })
+      const items = visible.filter((r) => r.track === name)
+      section.createSpan({
+        text: items.filter((i) => i.status === states[2]).length + " из " + items.length + " завершено"
+      })
+      for (const r of items) {
+        const row = line()
+        const info = row.createDiv({ cls: "ga-task" })
+        const tools = info.createDiv({ cls: "ga-task-name" })
+        const open = () => (r.file ? void this.p.openNote(r.file.path, "tab") : void this.p.board())
+        button(tools, r.title, r.kind === "Задание" ? "list-checks" : "calendar", open)
+        if (r.file) button(tools, "Изменить запись", "pencil", () => planDialog(this.p, r.kind, r), true)
+        const scene = data.maps.find((m) => m.id === r.map)
+        if (scene)
+          button(
+            tools,
+            scene.name,
+            "map",
+            () => {
+              data.current = scene.id
+              this.p.refresh()
+              void this.p.show()
+            },
+            true
+          )
+        button(
+          tools,
+          "Перевести часы карты на начало",
+          "clock-arrow-up",
+          () => {
+            if (r.start < 0) return void new Notice("Эта дата раньше первого дня кампании")
+            this.base = undefined
+            data.minute = r.start
+            this.p.refresh()
+          },
+          true
+        )
+        const when = dateText(epoch, r.start) + (r.end !== r.start ? " — " + dateText(epoch, r.end) : "")
+        const meta = info.createEl("small", { text: r.kind + " · " + r.status + " · " + when })
+        meta.title = r.detail || when
+        if (r.links.length) {
+          const links = info.createDiv({ cls: "ga-task-links" })
+          for (const l of r.links) {
+            const path = l.replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0]
+            button(
+              links,
+              path.split("/").pop() || path,
+              "",
+              () => void this.app.workspace.openLinkText(path, r.file?.path ?? "", "tab")
+            )
+          }
+        }
+        const area = row.createDiv({ cls: "ga-plan-area" })
+        const part = segment(r.start, r.end, left, span)
+        if (part) {
+          const bar = button(area, r.title, "", () => (r.file ? planDialog(this.p, r.kind, r) : open()))
+          bar.title = r.title + " · " + when
+          bar.addClass("ga-plan-bar", "ga-state-" + states.indexOf(r.status))
+          bar.toggleClass("ga-point", r.start === r.end)
+          bar.style.left = part.offset + "%"
+          bar.style.width = part.width + "%"
+        } else {
+          const before = r.start < left
+          const goto = button(
+            area,
+            "Показать · " + dateText(epoch, r.start),
+            before ? "arrow-left" : "arrow-right",
+            () => {
+              this.base = r.start
+              this.draw()
+            }
+          )
+          goto.addClass("ga-offscreen")
+          if (!before) goto.style.marginLeft = "auto"
+        }
+        if (data.minute >= left && data.minute < left + span)
+          area.createDiv({ cls: "ga-now" }).style.left = ((data.minute - left) / span) * 100 + "%"
+      }
+    }
+  }
+}
