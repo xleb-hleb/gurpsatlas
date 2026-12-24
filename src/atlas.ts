@@ -569,7 +569,7 @@ export class Atlas extends ItemView {
     const w = this.stage.clientWidth,
       h = this.stage.clientHeight
     this.fit = Math.min(w, h * this.aspect)
-    const camera = this.cameras.get(this.map!.id) ?? { x: 0.5, y: 0.5, zoom: 1 }
+    const camera = this.cameras.get(this.map.id) ?? { x: 0.5, y: 0.5, zoom: 1 }
     this.width = this.fit * camera.zoom
     this.left = w / 2 - camera.x * this.width
     this.top = h / 2 - (camera.y * this.width) / this.aspect
@@ -943,7 +943,7 @@ export class Atlas extends ItemView {
     if (this.opening === floor.id) return
     this.opening = floor.id
     const stage = this.stage
-    const img = stage.ownerDocument.createElement("img")
+    const img = stage.ownerDocument.createDocumentFragment().createEl("img")
     img.onload = () => {
       if (stage !== this.stage || this.opening !== floor.id || !stage.isConnected) return
       this.zoomLock = performance.now() + 240
@@ -998,7 +998,11 @@ export class Atlas extends ItemView {
         const roof = door.createEl("img", { attr: { src: exterior, alt: "" } })
         roof.style.width = "calc(var(--metre) * " + house.widthM + ")"
         roof.draggable = false
-        roof.onerror = () => roof.remove()
+        door.addClass("ga-with-roof")
+        roof.onerror = () => {
+          door.removeClass("ga-with-roof")
+          roof.remove()
+        }
       }
       door.oncontextmenu = (e) => {
         e.preventDefault()
@@ -1093,8 +1097,7 @@ export class Atlas extends ItemView {
         attr: { "aria-label": actor.name }
       })
       const note = this.plugin.resolve(actor)
-      const auto = note && this.app.metadataCache.getFileCache(note)?.frontmatter?.["gurps-portrait"]
-      const src = this.url(actor.portrait || (typeof auto === "string" ? auto : ""))
+      const src = this.url(actor.portrait || (note ? this.plugin.portraitPath(note) : ""))
       if (src) marker.createEl("img", { attr: { src } })
       else setIcon(marker.createSpan({ cls: "ga-symbol" }), icons[actor.kind])
       marker.style.setProperty("--piece-factor", String(actor.size ?? 1))

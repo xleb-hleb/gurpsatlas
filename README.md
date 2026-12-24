@@ -32,7 +32,7 @@ Before updating, back up your vault including its configuration folder. Disable 
 - Under **Параметры**, enter a number or a range such as `8–12` for HP. Leave current HP and FP blank to start at full strength. Each token rolls its own values.
 - Set a fixed skill level, link it to an attribute or specify difficulty and points. Use **Модификаторы** for bonuses from traits and gear. Click an entry name to inspect its dependencies and the number by the die to roll.
 - Organize entries into nested folders within a section. Use the move button or drag an entry onto a folder heading. Drop it on the section heading to move it to the root. Removing a sheet folder moves its contents up one level.
-- Sidebar folders correspond to vault directories. Create them under **Персонажи** and rename them in the Obsidian file explorer. The **…** menu lets you move sheets or send them to the local `.trash` folder. Portraits and existing tokens remain.
+- Sidebar folders correspond to vault directories. Create them under **Персонажи** and rename them in the Obsidian file explorer. The **…** menu lets you move sheets or delete them using your Obsidian file deletion preference. Portraits and existing tokens remain.
 - Set folder colours with the palette button in the sidebar or the **…** menu inside a sheet. Pick a preset, a custom colour or **Без цвета** to clear it.
 
 ## Campaign planner
@@ -86,7 +86,7 @@ The importer supports modern `.skl`, `.adq`, `.eqp`, `.spl` files and sections o
 
 ## Development
 
-Use Node.js 24 and npm. Run `npm ci`, `npm test` and `npm run build`. The build type-checks TypeScript and generates `main.js`.
+Use Node.js 24 and npm. Run `npm ci`, `npm run lint`, `npm test` and `npm run build`. The build type-checks TypeScript and generates `main.js`.
 
 [Roadmap in Russian](ROADMAP.md) · [Report an issue](https://github.com/xleb-hleb/gurpsatlas/issues)
 

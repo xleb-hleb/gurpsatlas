@@ -1,3 +1,4 @@
+import { record } from "./validation.ts"
 import type { Table, Pack, Wave } from "./encounters.ts"
 import type { Battle, Stance, Turn } from "./combat.ts"
 import type { Sight } from "./geometry.ts"
@@ -58,6 +59,29 @@ export type Campaign = {
   meetingMetres?: number
   cards?: BoardCard[]
   turns?: Record<string, Turn>
+}
+
+export function isCampaign(value: unknown): value is Campaign {
+  if (
+    !record(value) ||
+    value.version !== 1 ||
+    typeof value.current !== "string" ||
+    !Number.isFinite(value.minute) ||
+    !Array.isArray(value.maps)
+  )
+    return false
+  return value.maps.every(
+    (scene: unknown) =>
+      record(scene) &&
+      typeof scene.id === "string" &&
+      typeof scene.name === "string" &&
+      typeof scene.image === "string" &&
+      typeof scene.widthKm === "number" &&
+      scene.widthKm > 0 &&
+      Array.isArray(scene.actors) &&
+      Array.isArray(scene.pins) &&
+      (scene.houses === undefined || Array.isArray(scene.houses))
+  )
 }
 
 export function localDate() {

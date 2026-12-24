@@ -54,7 +54,7 @@ class Audience extends ItemView {
     root.empty()
     root.addClass("ga-audience")
     this.canvas = root.createEl("canvas")
-    this.mask = root.ownerDocument.createElement("canvas")
+    this.mask = root.ownerDocument.createDocumentFragment().createEl("canvas")
     this.observer = new ResizeObserver(() => this.draw())
     this.observer.observe(root)
     this.draw()
@@ -80,7 +80,7 @@ class Audience extends ItemView {
       this.roofs.clear()
       this.camera = { x: 0.5, y: 0.5, zoom: 1 }
       const file = p.app.vault.getFileByPath(map.image)
-      const img = (this.image = root.ownerDocument.createElement("img"))
+      const img = (this.image = root.ownerDocument.createDocumentFragment().createEl("img"))
       img.onload = () => {
         if (this.image === img) this.draw()
       }
@@ -104,7 +104,7 @@ class Audience extends ItemView {
       if (!roof) {
         const file = p.app.vault.getFileByPath(house.outside)
         if (!file) continue
-        roof = root.ownerDocument.createElement("img")
+        roof = root.ownerDocument.createDocumentFragment().createEl("img")
         this.roofs.set(house.outside, roof)
         roof.onload = () => {
           if (this.roofs.get(house.outside) === roof) this.draw()

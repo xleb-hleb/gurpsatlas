@@ -8,12 +8,12 @@ import { registerLibrary } from "./library"
 import { Planner, PLAN, showPlan, planDialog, sessionDialog } from "./planner"
 import { Notice, Plugin, TFile, requestUrl, type WorkspaceLeaf } from "obsidian"
 import { Atlas, VIEW } from "./atlas"
-import { localDate, roll, type Actor, type Campaign } from "./model"
+import { isCampaign, localDate, roll, type Actor, type Campaign } from "./model"
 import { mentorUrl, parseMentor, sheetText } from "./mentor"
 import { damageDice, instantiate, parseEntry, readSheet } from "./sheet"
 import { editSheet, sheetPicker } from "./editor"
 import { Board, BOARD } from "./board"
-import { Dialog, asNumber, button } from "./ui"
+import { asyncAction, Dialog, asNumber, button } from "./ui"
 import { registerNavigation } from "./sidebar"
 import { registerCharacterSheets } from "./character-view"
 
@@ -22,9 +22,9 @@ export default class GurpsAtlas extends Plugin {
   private writes = Promise.resolve()
   private log: string[] = []
   async onload() {
-    const data = await this.loadData()
-    if (data) {
-      if (data.version !== 1 || !Array.isArray(data.maps)) throw Error("Неподдерживаемый формат GURPS Atlas")
+    const data: unknown = await this.loadData()
+    if (data != null) {
+      if (!isCampaign(data)) throw Error("Неподдерживаемый формат GURPS Atlas")
       this.data = data
     }
     if (!this.data.epoch) {
@@ -79,18 +79,19 @@ export default class GurpsAtlas extends Plugin {
           grid.createDiv({ text: "Формат проверки — Название = 12" })
           continue
         }
-        const b = button(grid, row.name, "dices", async () => {
-          if (/^-?\d+$/.test(row.value)) return this.dice(row.name, +row.value)
-          if (!file) return void new Notice("Откройте заметку с листом")
-          try {
+        const b = button(
+          grid,
+          row.name,
+          "dices",
+          asyncAction(async () => {
+            if (/^-?\d+$/.test(row.value)) return this.dice(row.name, +row.value)
+            if (!file) return void new Notice("Откройте заметку с листом")
             const sheet = readSheet(await this.app.vault.read(file), file.basename).sheet
             sheet.lists.Навыки.unshift(row)
             const sample = instantiate(sheet)
             this.dice(row.name + " (пример)", +sample.rolls[0].value)
-          } catch (e) {
-            new Notice(String(e))
-          }
-        })
+          })
+        )
         b.createEl("strong", { text: row.value })
         if (row.damage) button(grid, "Урон " + row.damage, "swords", () => this.damage(row.damage))
       }
@@ -256,6 +257,10 @@ export default class GurpsAtlas extends Plugin {
   sheetId(file: TFile) {
     return String(this.app.metadataCache.getFileCache(file)?.frontmatter?.["gurps-id"] ?? "")
   }
+  portraitPath(file: TFile) {
+    const path: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter?.["gurps-portrait"]
+    return typeof path === "string" ? path : ""
+  }
   resolve(actor: Actor) {
     const file = this.app.vault.getFileByPath(actor.file)
     if (!actor.sheetId || (file && this.sheetId(file) === actor.sheetId)) return file
@@ -278,7 +283,7 @@ export default class GurpsAtlas extends Plugin {
   }
   async sheetPath(name: string, folder = "Персонажи") {
     const base = name
-      .replace(/[\\/:*?"<>|#^\[\]\x00-\x1f]/g, " ")
+      .replace(/[\\/:*?"<>|#^[\]\p{Cc}]/gu, " ")
       .trim()
       .replace(/[. ]+$/, "")
       .slice(0, 100)
@@ -318,7 +323,7 @@ export default class GurpsAtlas extends Plugin {
       try {
         file = await vault.create(path + ".md", sheetText(name, id, body, source, image?.path))
       } catch (e) {
-        if (image) await vault.delete(image)
+        if (image) await this.app.fileManager.trashFile(image)
         throw e
       }
       dialog.close()

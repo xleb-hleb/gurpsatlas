@@ -1,3 +1,4 @@
+import { record, listOf, strings, effect, isEntry } from "./validation.ts"
 import { syncFolders, type Organization } from "./folders.ts"
 import {
   modifiers,
@@ -174,6 +175,51 @@ type Rules = {
   rows: Partial<Record<Group, (Formula & Entry)[]>>
   effects: Effect[]
 }
+function formula(v: unknown): v is Formula {
+  return record(v) && typeof v.raw === "string" && typeof v.display === "string"
+}
+
+function validRules(v: unknown): v is Rules {
+  if (
+    !record(v) ||
+    !record(v.stats) ||
+    !Object.values(v.stats).every(formula) ||
+    !record(v.rows) ||
+    !listOf(v.effects, effect)
+  )
+    return false
+  for (const rows of Object.values(v.rows)) {
+    if (!Array.isArray(rows) || !rows.every((row: unknown) => formula(row) && isEntry(row))) return false
+  }
+  if (v.organization === undefined) return true
+  if (!record(v.organization)) return false
+  for (const [section, tree] of Object.entries(v.organization)) {
+    if (
+      ![...groups, "Черты", "Снаряжение", "Модификаторы"].includes(section) ||
+      !record(tree) ||
+      !Array.isArray(tree.slots)
+    )
+      return false
+    // Older notes can have sparse folder assignments, serialized as null.
+    tree.slots = tree.slots.map((slot: unknown) => (slot === null ? "" : slot))
+    if (
+      !strings(tree.slots) ||
+      (tree.labels !== undefined && !strings(tree.labels)) ||
+      !Array.isArray(tree.folders) ||
+      !tree.folders.every(
+        (folder: unknown) =>
+          record(folder) &&
+          typeof folder.id === "string" &&
+          typeof folder.name === "string" &&
+          typeof folder.parent === "string" &&
+          (folder.color === undefined || typeof folder.color === "string")
+      )
+    )
+      return false
+  }
+  return true
+}
+
 const metaPrefix = "%%gurps-rules "
 
 export function sheetBlock(body: string) {
@@ -242,7 +288,9 @@ function readFields(text: string, fallback: string) {
       return
     }
     if (line.startsWith(metaPrefix) && line.endsWith("%%")) {
-      rules = JSON.parse(line.slice(metaPrefix.length, -2))
+      const metadata: unknown = JSON.parse(line.slice(metaPrefix.length, -2))
+      if (!validRules(metadata)) throw Error("Проверьте данные правил в блоке gurps-rules")
+      rules = metadata
       slots.set(i, "metadata")
       return
     }

@@ -9,7 +9,7 @@ export function tint(element: HTMLElement, value?: string) {
 
 export function colorPicker(dialog: Dialog, current = "") {
   const box = dialog.form.createDiv({ cls: "ga-palette" })
-  box.createEl("span", { text: "Цвет папки" })
+  box.createSpan({ text: "Цвет папки" })
   const swatches = box.createDiv()
   const clear = button(swatches, "Без цвета", "ban", () => apply(""), true)
   const chips = palette.map((color, i) => {

@@ -23,6 +23,7 @@ export function syncFolders(s: Sheet, save: boolean) {
     const names = labels(s, key)
     if (save) {
       tree.labels = names
+      tree.slots = names.map((_, i) => tree.slots[i] ?? "")
       continue
     }
     if (tree.labels) {

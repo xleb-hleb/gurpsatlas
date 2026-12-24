@@ -35,6 +35,7 @@ export function collect(p: GurpsAtlas) {
   for (const file of p.app.vault.getMarkdownFiles()) {
     const fm = p.app.metadataCache.getFileCache(file)?.frontmatter
     if (!fm?.["gm-kind"]) continue
+    const links: unknown = fm["gm-links"]
     try {
       rows.push({
         file,
@@ -43,7 +44,9 @@ export function collect(p: GurpsAtlas) {
         kind: String(fm["gm-kind"]),
         status: String(fm["gm-status"] || states[0]),
         map: String(fm["gm-map"] || ""),
-        links: [].concat(fm["gm-links"] ?? []).map(String),
+        links: (Array.isArray(links) ? links : [links]).filter(
+          (link): link is string => typeof link === "string"
+        ),
         ...interval(p.data.epoch!, String(fm["gm-start"] ?? ""), String(fm["gm-end"] ?? ""))
       })
     } catch {
@@ -144,7 +147,9 @@ export function planDialog(p: GurpsAtlas, kind: string, existing?: Row, track = 
       "gm-links": [...links]
     }
     if (existing?.file) {
-      await p.app.fileManager.processFrontMatter(existing.file, (fm) => Object.assign(fm, fields))
+      await p.app.fileManager.processFrontMatter(existing.file, (fm: Record<string, unknown>) => {
+        Object.assign(fm, fields)
+      })
     } else {
       const path = await p.sheetPath(name, "Кампания")
       const meta = stringifyYaml({ tags: ["gurps/campaign"], "gm-id": crypto.randomUUID(), ...fields })
@@ -233,7 +238,7 @@ export class Planner extends ItemView {
       planDialog(this.p, kinds[4], undefined, this.lane, this.base ?? this.p.data.minute)
     )
     button(header, "Итоги сессии", "notebook-text", () => sessionDialog(this.p))
-    const bar = root.createDiv({ cls: "ga-tabs" })
+    const bar = root.createDiv({ cls: "ga-tabs ga-search-controls" })
     const { rows, errors } = collect(this.p)
     const names = [...new Set(rows.map((r) => r.track))]
     if (!names.includes(this.lane)) this.lane = ""
@@ -396,7 +401,7 @@ export class Planner extends ItemView {
           bar.addClass("ga-plan-bar", "ga-state-" + states.indexOf(r.status))
           bar.toggleClass("ga-point", r.start === r.end)
           bar.style.left = part.offset + "%"
-          bar.style.width = part.width + "%"
+          if (r.start !== r.end) bar.style.width = part.width + "%"
         } else {
           const before = r.start < left
           const goto = button(
@@ -409,7 +414,7 @@ export class Planner extends ItemView {
             }
           )
           goto.addClass("ga-offscreen")
-          if (!before) goto.style.marginLeft = "auto"
+          if (!before) goto.addClass("ga-after-range")
         }
         if (data.minute >= left && data.minute < left + span)
           area.createDiv({ cls: "ga-now" }).style.left = ((data.minute - left) / span) * 100 + "%"

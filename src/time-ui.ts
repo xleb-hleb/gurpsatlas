@@ -3,7 +3,7 @@ import { stamp } from "./model"
 import { collect } from "./planner"
 import { timelineStops, nextStops } from "./stops"
 import { sceneLabel } from "./buildings"
-import { Dialog, asNumber, button } from "./ui"
+import { asyncAction, Dialog, asNumber, button } from "./ui"
 
 export function stopsFor(p: GurpsAtlas) {
   return p.data.pauseEvents === false ? [] : timelineStops(p.data, collect(p).rows)
@@ -51,15 +51,20 @@ export function travelTo(p: GurpsAtlas, to: number, apply: (at: number) => void,
         void p.openNote(hit.file!, "tab")
       })
     if (map)
-      button(tools, hit.file ? "Открыть карту" : "Открыть сцену", "map", async () => {
-        d.close()
-        const view = await p.show()
-        view?.jumpToPlace({
-          map: map.id,
-          point: hit.point ?? { x: 0.5, y: 0.5 },
-          zoom: hit.point ? Math.max(1, Math.min(25000, (map.widthKm * 1000) / 40)) : 1
+      button(
+        tools,
+        hit.file ? "Открыть карту" : "Открыть сцену",
+        "map",
+        asyncAction(async () => {
+          d.close()
+          const view = await p.show()
+          view?.jumpToPlace({
+            map: map.id,
+            point: hit.point ?? { x: 0.5, y: 0.5 },
+            zoom: hit.point ? Math.max(1, Math.min(25000, (map.widthKm * 1000) / 40)) : 1
+          })
         })
-      })
+      )
   }
   const bar = d.form.createDiv({ cls: "ga-actions" })
   button(bar, "Остаться", "pause", () => d.close())

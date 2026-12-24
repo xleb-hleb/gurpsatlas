@@ -86,7 +86,7 @@
   z-index: 2;
   transform: translate(-50%, -50%);
   background: #172028;
-  color: white;
+  color: #fff;
   box-shadow: 0 2px 6px #0008;
 }
 .ga-layer button.ga-pin {
@@ -110,7 +110,7 @@
 }
 .ga-layer .ga-token img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; pointer-events: none }
 .ga-layer button.ga-token.is-chosen, .ga-layer button.ga-token:hover {
-  box-shadow: 0 0 0 2px #172028, 0 0 0 5px white, 0 3px 14px #0009;
+  box-shadow: 0 0 0 2px #172028, 0 0 0 5px #fff, 0 3px 14px #0009;
   z-index: 3;
 }
 .ga-name {
@@ -126,7 +126,7 @@
   border-radius: 4px;
   font-size: 11px;
   font-weight: 600;
-  color: white;
+  color: #fff;
   background: #10191fe8;
   pointer-events: none;
 }
@@ -195,7 +195,7 @@
 .modal.ga-large { width: min(840px, 94vw); max-width: 94vw }
 .ga-tabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
 .ga-pages { min-height: 235px; max-height: 55vh; overflow: auto; padding: 3px }
-.ga-hide { display: none !important }
+.ga-editor .ga-page.ga-hide { display: none }
 .ga-page { display: grid; gap: 12px }
 .ga-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 12px }
 .ga-grid input { font-variant-numeric: tabular-nums }
@@ -266,14 +266,13 @@
 .ga-character-note:is(.markdown-preview-view,.is-live-preview) {
   --file-line-width: 1030px;
 }
-.ga-character-note:is(.markdown-preview-view,.is-live-preview):has(.ga-sheet) :is(.inline-title,.metadata-container) {
+.ga-character-note:is(.markdown-preview-view,.is-live-preview) :is(.inline-title,.metadata-container) {
   display:none;
 }
 .ga-sheet {
   container: sheet / inline-size;
   font: 14px/1.42 var(--font-interface);
   font-variant-numeric: tabular-nums;
-  text-indent: 0;
   white-space: normal;
   color: var(--ga-ink);
   padding: 2px 0 16px;
@@ -529,7 +528,7 @@
   grid-template-columns:168px minmax(0,1fr);
   gap:12px 18px;
 }
-.modal.ga-large:has(.ga-editor) { width:min(940px,94vw) }
+.modal.ga-large.ga-sheet-editor { width:min(940px,94vw) }
 .ga-editor .ga-editor-nav {
   grid-column:1;
   grid-row:1;
@@ -580,14 +579,14 @@
 .ga-folder-title button:first-child { flex:1; justify-content:start; text-align:left; font-weight:600; white-space:normal; overflow-wrap:anywhere; min-width:0 }
 .ga-branch:not([hidden]) { display:grid; border-left:1px solid var(--ga-line); margin-left:12px }
 .ga-editor .ga-branch { gap:8px; padding:7px 0 7px 7px }
-.ga-branch[hidden],.ga-form [hidden] { display:none!important }
+.ga-branch[hidden],.modal .ga-form [hidden] { display:none }
 .ga-over { outline:2px solid var(--ga-green); outline-offset:-2px }
-.ga-editor .ga-effect:has(.ga-file-move) { grid-template-columns:minmax(0,1fr) minmax(0,1fr) 62px auto auto auto }
+.ga-editor .ga-effect.ga-movable { grid-template-columns:minmax(0,1fr) minmax(0,1fr) 62px auto auto auto }
 .ga-sheet button.ga-file-move { opacity:.62; padding:3px }
 .ga-sheet button.ga-file-move:hover { opacity:1 }
 .ga-catalog-row { border-bottom:1px solid var(--background-modifier-border); padding:9px 5px; justify-content:space-between; overflow-wrap:anywhere }
 .ga-catalog-row small { display:block; font-size:12px; color:var(--text-muted) }
-.ga-tabs:has(>input[type=search]) > :is(input,select) { flex:1 1 124px; min-width:0 }
+.ga-tabs.ga-search-controls > :is(input,select) { flex:1 1 124px; min-width:0 }
 .ga-form .ga-library { max-height:39vh }
 .ga-form .ga-tabs button { white-space:normal; height:auto; padding:7px; overflow-wrap:anywhere }
 
@@ -621,9 +620,9 @@
 .ga-task small { font-size:12px; color:var(--ga-soft); display:block; padding:2px 4px }
 .ga-plan .ga-task-links button { color:var(--ga-green); font-size:12px; white-space:normal; overflow-wrap:anywhere }
 .ga-plan-area { display:flex; align-items:center; position:relative; overflow:hidden; background:linear-gradient(to right,var(--ga-line) 1px,transparent 1px) left top/calc(100% / var(--ga-cols)) 100% }
-.ga-plan-area .ga-plan-bar { position:absolute; border:0; box-shadow:none; overflow:hidden; justify-content:flex-start; min-width:10px; height:26px; padding:0; border-radius:6px; background:#4d70af; color:white }
+.ga-plan-area .ga-plan-bar { position:absolute; border:0; box-shadow:none; overflow:hidden; justify-content:flex-start; min-width:10px; height:26px; padding:0; border-radius:6px; background:#4d70af; color:#fff }
 .ga-plan-bar span { padding:0 10px; text-overflow:ellipsis; overflow:hidden; white-space:nowrap; font-size:12px }
-.ga-plan .ga-point { height:13px; width:13px!important; transform:rotate(45deg); border-radius:3px }
+.ga-plan .ga-point { height:13px; width:13px; transform:rotate(45deg); border-radius:3px }
 .ga-plan .ga-point span { display:none }
 .ga-plan-area .ga-state-1 { background:#167e70 }
 .ga-plan-area .ga-state-2 { background:#62766e }
@@ -631,6 +630,7 @@
 .ga-plan .ga-now { position:absolute; top:0; bottom:0; width:2px; background:var(--ga-gold); pointer-events:none }
 .ga-plan button:hover { filter:brightness(1.13) }
 .ga-plan .ga-offscreen { font-size:12px; margin:8px }
+.ga-plan .ga-offscreen.ga-after-range { margin-left:auto }
 .ga-side .ga-directory { display:flex; align-items:center; gap:1px; min-width:0 }
 .ga-side .ga-directory>:first-child { flex:1; min-width:0; overflow-wrap:anywhere; color:var(--ga-green) }
 .ga-side .ga-directory button,.ga-side .ga-person button:not(:first-child) { padding:6px; flex-shrink:0 }
@@ -776,10 +776,10 @@
 .ga-layer button.ga-house { position:absolute; transform:translate(-50%,-50%); overflow:visible; padding:6px; min-width:30px; height:30px; z-index:1; border-radius:9px; background:#342b21; border:1px solid #e8c180; color:#ffeacf; box-shadow:0 2px 6px #0006 }
 .ga-house>span:last-of-type { position:absolute; top:calc(100% + 5px); left:50%; transform:translateX(-50%); background:#251c15ec; font-size:12px; max-width:180px; padding:3px 7px; border-radius:5px; overflow:hidden; text-overflow:ellipsis }
 .ga-house>img { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); max-width:none; max-height:none; height:auto; z-index:-1; pointer-events:none }
-.ga-house:has(img)>.ga-symbol { background:#231c16db; border-radius:6px; padding:4px }
+.ga-house.ga-with-roof>.ga-symbol { background:#231c16db; border-radius:6px; padding:4px }
 .ga-house:hover>.ga-symbol { color:#ffe18c }
 .ga-house-dialog form { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
-.ga-house-dialog .ga-form>:not(label),.ga-house-dialog .ga-form>label:first-child,.ga-house-dialog form label:has(select) {grid-column:1/-1}
+.ga-house-dialog .ga-form>:not(label),.ga-house-dialog .ga-form>label:first-child,.ga-house-dialog .ga-form label.ga-select-label {grid-column:1/-1}
 .ga-house-dialog .ga-form input[type=file] {font-size:12px}
 .ga-stage .ga-floors { background:#11222eef; color:#e7edf1; padding:7px; border-radius:10px; max-height:calc(100% - 88px); box-shadow:0 2px 15px #0004 }
 .ga-floors strong { font-size:13px; padding:5px 7px; color:#f3d09a; overflow-wrap:anywhere }

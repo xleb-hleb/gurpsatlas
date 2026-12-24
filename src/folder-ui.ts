@@ -61,6 +61,7 @@ export function folderControls(
       true
     )
     b.addClass("ga-file-move")
+    row.addClass("ga-movable")
     row.draggable = !row.closest(".ga-editor")
     row.ondragstart = (e) => {
       if (e.dataTransfer) e.dataTransfer.setData("text/x-gurps-row", nonce + ":" + i)

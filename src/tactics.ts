@@ -5,7 +5,7 @@ import { groupDelta, metres, snap, whole, type Camera, type Frame, type Measure 
 import { canvasContext, draft, fog, grid, lengthLabel, measure, type Tool } from "./overlay"
 import { audience, showAudience, syncAudience } from "./audience"
 import { relocate } from "./combat"
-import { button, Dialog, select } from "./ui"
+import { asyncAction, button, Dialog, select } from "./ui"
 
 export class Tactics {
   tool: Tool = "hand"
@@ -143,12 +143,16 @@ export class Tactics {
         this.redraw()
       })
     else
-      action("Окно игроков", "monitor", async () => {
-        await showAudience(this.p)
-        this.redraw()
-        if (!this.scene?.sight?.mask?.length)
-          new Notice("Карта закрыта. Откройте область через меню «Игроки».")
-      })
+      action(
+        "Окно игроков",
+        "monitor",
+        asyncAction(async () => {
+          await showAudience(this.p)
+          this.redraw()
+          if (!this.scene?.sight?.mask?.length)
+            new Notice("Карта закрыта. Откройте область через меню «Игроки».")
+        })
+      )
     menu.addSeparator()
     action("Открыть область", "scan", () => this.pick("reveal"))
     action("Скрыть область", "scan-line", () => this.pick("hide"))

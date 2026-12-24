@@ -1,3 +1,4 @@
+import { record, listOf, strings, effect, isEntry } from "./validation.ts"
 import { groups, type Entry, type Group, type Sheet } from "./sheet.ts"
 import { fileUnder, pathTo } from "./folders.ts"
 import { activeName, traitName, training, type Effect } from "./rules.ts"
@@ -46,41 +47,23 @@ export function addRecord(s: Sheet, r: RecordItem) {
   }
 }
 
-type GcsDefault = {
-  type: string
-  name?: { qualifier?: string }
-  specialization?: { qualifier?: string }
-  modifier?: number
-}
-type GcsRow = {
-  name?: string
-  description?: string
-  specialization?: string
-  difficulty?: string
-  points?: number
-  quantity?: number
-  levels?: number
-  children?: GcsRow[]
-  reference?: string
-  local_notes?: string
-  tags?: string[]
-  defaults?: GcsDefault[]
-  default?: GcsDefault
-}
 const clean = (s: unknown) =>
-  String(s ?? "")
-    .replace(/[\r\n=`|]/g, " ")
-    .trim()
+  (typeof s === "string" || typeof s === "number" ? String(s) : "").replace(/[\r\n=`|]/g, " ").trim()
 
 export function gcs(source: string) {
-  const data = JSON.parse(source.replace(/^\uFEFF/, ""))
+  const data: unknown = JSON.parse(source.replace(/^\uFEFF/, ""))
+  if (!record(data)) throw Error("Ожидался файл GCS в формате JSON")
   const rows: RecordItem[] = []
   let skipped = 0
-  function walk(group: Category, items: GcsRow[], path: string[]) {
+  function walk(group: Category, items: unknown, path: string[]) {
     if (!Array.isArray(items)) return
     for (const entry of items) {
+      if (!record(entry)) {
+        skipped++
+        continue
+      }
       const base = clean(entry.name || entry.description)
-      if (entry.children?.length) {
+      if (Array.isArray(entry.children) && entry.children.length) {
         walk(group, entry.children, base ? [...path, base] : path)
         continue
       }
@@ -89,10 +72,14 @@ export function gcs(source: string) {
         continue
       }
       const name = base + (entry.specialization ? " (" + clean(entry.specialization) + ")" : "")
-      const folders = path.length ? path : entry.tags?.length ? [clean(entry.tags[0])] : []
+      const folders = path.length
+        ? path
+        : Array.isArray(entry.tags) && entry.tags.length
+          ? [clean(entry.tags[0])]
+          : []
       const info = [
-        entry.reference,
-        String(entry.local_notes || "")
+        clean(entry.reference),
+        (typeof entry.local_notes === "string" ? entry.local_notes : "")
           .replace(/<script[\s\S]*?<\/script>/gi, "")
           .trim()
       ]
@@ -100,8 +87,9 @@ export function gcs(source: string) {
         .join(" · ")
       let category = group
       let item: Entry | string
-      if (group === "Черты") item = name + (entry.levels ? " · ур. " + entry.levels : "")
-      else if (group === "Снаряжение") item = name + ((entry.quantity ?? 0) > 1 ? " × " + entry.quantity : "")
+      if (group === "Черты") item = name + (entry.levels ? " · ур. " + clean(entry.levels) : "")
+      else if (group === "Снаряжение")
+        item = name + (Number(entry.quantity) > 1 ? " × " + clean(entry.quantity) : "")
       else {
         const difficulty = clean(entry.difficulty).toUpperCase()
         const technique = group === "Навыки" && !!entry.default && ["A", "H"].includes(difficulty)
@@ -112,12 +100,18 @@ export function gcs(source: string) {
           skipped++
           continue
         }
-        const defaults = (technique ? [entry.default!] : (entry.defaults ?? [])).flatMap((d) => {
+        const baseDefaults: unknown[] = technique
+          ? [entry.default]
+          : Array.isArray(entry.defaults)
+            ? entry.defaults
+            : []
+        const defaults = baseDefaults.flatMap((d) => {
+          if (!record(d)) return []
+          const spec = record(d.specialization) ? clean(d.specialization.qualifier) : ""
           const type = clean(d.type).toUpperCase()
           const name =
             type === "SKILL"
-              ? clean(d.name?.qualifier) +
-                (d.specialization?.qualifier ? " (" + clean(d.specialization.qualifier) + ")" : "")
+              ? (record(d.name) ? clean(d.name.qualifier) : clean(d.name)) + (spec ? " (" + spec + ")" : "")
               : ["ST", "DX", "IQ", "HT", "WILL", "PER"].includes(type)
                 ? type
                 : ""
@@ -153,13 +147,19 @@ export function catalogText(rows: RecordItem[]) {
 
 export function parseCatalog(text: string): RecordItem[] {
   const match = /^```gurps-catalog\s*\n([\s\S]*?)\n```/m.exec(text)
-  const rows = JSON.parse(match?.[1] ?? text)
-  if (
-    !Array.isArray(rows) ||
-    !rows.every(
-      (r) => categories.includes(r.category) && Array.isArray(r.folders) && typeof titleOf(r) === "string"
-    )
-  )
-    throw Error("Неверный формат подборки")
+  const rows: unknown = JSON.parse(match?.[1] ?? text)
+  if (!listOf(rows, isRecordItem)) throw Error("Неверный формат подборки")
   return rows
+}
+
+function isRecordItem(v: unknown): v is RecordItem {
+  if (
+    !record(v) ||
+    !categories.some((category) => v.category === category) ||
+    !strings(v.folders) ||
+    (v.info !== undefined && typeof v.info !== "string") ||
+    (v.effects !== undefined && !listOf(v.effects, effect))
+  )
+    return false
+  return v.category === "Черты" || v.category === "Снаряжение" ? typeof v.item === "string" : isEntry(v.item)
 }

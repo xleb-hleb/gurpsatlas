@@ -1,16 +1,22 @@
 {
   "name": "gurps-atlas",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "private": true,
   "license": "MIT",
   "scripts": {
     "build": "tsc --noEmit && esbuild src/main.ts --bundle --platform=browser --target=chrome120 --format=cjs --external:obsidian --outfile=main.js",
-    "test": "node --experimental-strip-types --test tests/*.mjs"
+    "test": "node --experimental-strip-types --test tests/*.mjs",
+    "lint": "eslint . --max-warnings 0 && stylelint styles.css --max-warnings 0"
   },
   "devDependencies": {
-    "obsidian": "1.16.0",
-    "typescript": "~5.9.3",
+    "@types/node": "^24.0.0",
     "esbuild": "^0.27.0",
-    "@types/node": "^24.0.0"
+    "eslint": "^9.39.5",
+    "eslint-plugin-obsidianmd": "^0.6.0",
+    "obsidian": "1.16.0",
+    "stylelint": "^17.16.0",
+    "stylelint-config-obsidianmd": "^0.1.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.77.0"
   }
 }

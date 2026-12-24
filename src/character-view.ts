@@ -147,9 +147,7 @@ class CharacterView {
     const head = this.root.createDiv({ cls: "ga-identity" })
     const avatar = head.createDiv({ cls: "ga-avatar" })
     const vault = this.plugin.app.vault
-    const path =
-      this.plugin.app.metadataCache.getFileCache(this.file)?.frontmatter?.["gurps-portrait"] ??
-      this.source.match(/!\[\[([^|\]]+)/)?.[1]
+    const path = this.plugin.portraitPath(this.file) || this.source.match(/!\[\[([^|\]]+)/)?.[1]
     const img = typeof path === "string" && vault.getFileByPath(path)
     if (img) avatar.createEl("img", { attr: { src: vault.getResourcePath(img), alt: s.name } })
     else icon(avatar, "user-round")

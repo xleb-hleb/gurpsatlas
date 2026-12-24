@@ -15,7 +15,7 @@ export function placeLink(vault: string, title: string, spot: Place) {
     .filter(([, v]) => v)
     .map(([k, v]) => k + "=" + encodeURIComponent(v).replace(/\(/g, "%28").replace(/\)/g, "%29"))
     .join("&")
-  return "[" + title.replace(/[\[\]\\\r\n]/g, " ").trim() + "](obsidian://" + action + "?" + query + ")"
+  return "[" + title.replace(/[[\]\\\r\n]/g, " ").trim() + "](obsidian://" + action + "?" + query + ")"
 }
 export function parsePlace(params: Record<string, unknown>): Place {
   const { map, x, y, zoom, pin } = params

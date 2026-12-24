@@ -173,12 +173,7 @@ export class Sidebar extends ItemView {
     d.help("Внутри · " + parent)
     d.submit("Создать", async () => {
       const value = name.value.trim()
-      if (
-        !value ||
-        /[\\/:*?"<>|\[\]#^\u0000-\u001f]/.test(value) ||
-        value.startsWith(".") ||
-        value.endsWith(".")
-      )
+      if (!value || /[\\/:*?"<>|[\]#^\p{Cc}]/u.test(value) || value.startsWith(".") || value.endsWith("."))
         throw Error("Проверьте название папки")
       const path = parent + "/" + value
       if (this.app.vault.getAbstractFileByPath(path)) throw Error("Папка уже существует")
@@ -258,17 +253,17 @@ export class Sidebar extends ItemView {
           d.help(
             "Файл «" +
               original +
-              "» будет перемещён в корзину хранилища (.trash). Портрет останется." +
+              "» будет удалён согласно настройкам Obsidian. Портрет останется." +
               (count
                 ? " Токены на картах (" + count + ") сохранят параметры, но потеряют связь с листом."
                 : "")
           )
           d.submit(
-            "В корзину",
+            "Удалить лист",
             async () => {
               if (this.app.vault.getFileByPath(original) !== file || !this.plugin.sheetId(file))
                 throw Error("Лист был изменён или перемещён")
-              await this.app.vault.trash(file, false)
+              if (!(await this.app.fileManager.trashFile(file))) throw Error("Не удалось удалить лист")
               this.update()
               this.plugin.refresh()
             },
@@ -344,8 +339,8 @@ export class Sidebar extends ItemView {
       row.toggleClass("is-active", this.app.workspace.getActiveFile() === f)
       const open = button(row, f.basename, "", () => void this.plugin.openNote(f.path, "tab"))
       open.title = f.path
-      const path = this.app.metadataCache.getFileCache(f)?.frontmatter?.["gurps-portrait"]
-      const portrait = typeof path === "string" && this.app.vault.getFileByPath(path)
+      const path = this.plugin.portraitPath(f)
+      const portrait = path && this.app.vault.getFileByPath(path)
       const avatar = open.createSpan({ cls: "ga-mini" })
       if (portrait) avatar.createEl("img", { attr: { src: this.app.vault.getResourcePath(portrait) } })
       else avatar.setText(f.basename.slice(0, 1).toUpperCase())

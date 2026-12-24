@@ -45,7 +45,7 @@ function number(node: Element, key: string) {
 
 function clean(s: string) {
   return s
-    .replace(/[\u0000-\u001f`<>\[\]#*|~{}\\]/g, " ")
+    .replace(/[\p{Cc}`<>[\]#*|~{}\\]/gu, " ")
     .replace(/\s+/g, " ")
     .trim()
 }
@@ -134,10 +134,9 @@ function prerequisite(node: Element, objects: Element[]): Requirement {
 }
 
 export function parseMentor(source: string) {
-  // Template content stays inert, including images and scripts in imported descriptions.
-  const template = document.createElement("template")
-  template.innerHTML = source
-  const root = template.content.querySelector("character")
+  // GMentor includes HTML void tags and entities. Read only data from a detached document.
+  const parsed = new DOMParser().parseFromString(source, "text/html")
+  const root = parsed.querySelector("character")
   const profile = root?.querySelector(":scope > profile")
   if (!root || !profile || !["st", "dx", "iq", "ht"].every((k) => field(root, k)))
     throw Error("В ответе нет листа GURPS. Проверьте ссылку и доступ к просмотру.")

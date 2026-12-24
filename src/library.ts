@@ -26,7 +26,7 @@ function choices(files: TFile[]): Choice[] {
 
 function browser(root: HTMLElement, rows: RecordItem[], category?: Category, add?: (r: RecordItem) => void) {
   root.empty()
-  const controls = root.createDiv({ cls: "ga-tabs" })
+  const controls = root.createDiv({ cls: "ga-tabs ga-search-controls" })
   const selectGroup = category
     ? null
     : select(controls, [["", "Все разделы"], ...categories.map((c) => [c, c] as Choice)], "")

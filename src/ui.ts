@@ -1,5 +1,13 @@
 import { App, Modal, Notice, setIcon } from "obsidian"
 
+export function asyncAction(action: () => Promise<void>) {
+  return () => {
+    void action().catch(
+      (error: unknown) => new Notice(error instanceof Error ? error.message : String(error))
+    )
+  }
+}
+
 export function button(
   parent: HTMLElement,
   title: string,
@@ -62,7 +70,9 @@ export class Dialog extends Modal {
     return this.label(name).createEl("input", { type: "text", value, placeholder: hint })
   }
   pick(name: string, options: Choice[], value = "") {
-    return select(this.label(name), options, value)
+    const label = this.label(name)
+    label.addClass("ga-select-label")
+    return select(label, options, value)
   }
   help(text: string) {
     return this.form.createDiv({ cls: "ga-hint", text })

@@ -361,10 +361,16 @@ export async function editSheet(plugin: GurpsAtlas, file?: TFile, initial = "П�
     const parsed = readSheet(original, file?.basename ?? "")
     const sheet = parsed.sheet
     const dialog = new Dialog(plugin.app, file ? "Лист · " + file.basename : "Создать лист")
-    dialog.modalEl.addClass("ga-large")
+    dialog.modalEl.addClass("ga-large", "ga-sheet-editor")
     dialog.form.addClass("ga-editor")
     dialog.form.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && event.target instanceof HTMLInputElement) event.preventDefault()
+      if (
+        event.key === "Enter" &&
+        event.target &&
+        "tagName" in event.target &&
+        event.target.tagName === "INPUT"
+      )
+        event.preventDefault()
     })
     const tabs = dialog.form.createDiv({ cls: "ga-tabs ga-editor-nav" })
     const pages = dialog.form.createDiv({ cls: "ga-pages" })
@@ -415,9 +421,7 @@ export async function editSheet(plugin: GurpsAtlas, file?: TFile, initial = "П�
     field(top, "Имя", sheet.name, (v) => (sheet.name = v))
     const portraitLabel = top.createEl("label")
     portraitLabel.createSpan({ text: "Портрет" })
-    const previous = file
-      ? (plugin.app.metadataCache.getFileCache(file)?.frontmatter?.["gurps-portrait"] ?? "")
-      : ""
+    const previous = file ? plugin.portraitPath(file) : ""
     const portrait = select(portraitLabel, [["", "Без портрета"], ...imageChoices(plugin.app)], previous)
     if (previous && !portrait.value)
       portrait.createEl("option", { value: previous, text: previous }).selected = true

@@ -78,14 +78,14 @@ export function report(epoch: string, from: number, to: number, records: Session
   const open = new Set<string>()
   for (const r of rows) {
     const source = r.path
-      ? "[[" + r.path.replace(/\.md$/, "") + "|" + r.title.replace(/[\[\]|]/g, " ") + "]]"
+      ? "[[" + r.path.replace(/\.md$/, "") + "|" + r.title.replace(/[[\]|]/g, " ") + "]]"
       : r.title
     const location = [r.track, r.map].filter(Boolean).join(" / ")
     const line = "- " + date(r.start) + " · " + source + (location ? " · " + location : "")
     const links = r.links.filter((l) => !r.detail?.includes(l))
     const detail = [r.detail?.trim() || excerpt(r.body ?? ""), links.join(" · ")]
       .filter(Boolean)
-      .map((s) => "\n  " + s!.replace(/\n/g, "\n  "))
+      .map((s) => "\n  " + s.replace(/\n/g, "\n  "))
       .join("")
     if (r.kind === "Задание") quests.push(line + " · " + r.status + detail)
     else if (r.kind === "Вопрос") {
