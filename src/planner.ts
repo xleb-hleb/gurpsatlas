@@ -1,3 +1,4 @@
+import { sceneLabel } from "./buildings"
 import { report, inWindow, type SessionRow } from "./session"
 import { placeLink } from "./places"
 import { ItemView, Notice, stringifyYaml, type TFile, type WorkspaceLeaf } from "obsidian"
@@ -28,7 +29,7 @@ function dateText(epoch: string, n: number) {
   return date.split("-").reverse().join(".") + " " + time
 }
 
-function collect(p: GurpsAtlas) {
+export function collect(p: GurpsAtlas) {
   const rows: Row[] = [],
     errors: TFile[] = []
   for (const file of p.app.vault.getMarkdownFiles()) {
@@ -86,7 +87,7 @@ export function planDialog(p: GurpsAtlas, kind: string, existing?: Row, track = 
   start.type = end.type = "datetime-local"
   const map = d.pick(
     "Карта",
-    [["", "Без карты"], ...p.data.maps.map((m) => [m.id, m.name] as Choice)],
+    [["", "Без карты"], ...p.data.maps.map((m) => [m.id, sceneLabel(p.data, m)] as Choice)],
     existing?.map ?? p.data.current
   )
   const spot = existing ? null : d.pick("Метка для перехода", [["", "Без метки"]])
@@ -368,8 +369,7 @@ export class Planner extends ItemView {
           () => {
             if (r.start < 0) return void new Notice("Эта дата раньше первого дня кампании")
             this.base = undefined
-            data.minute = r.start
-            this.p.refresh()
+            this.p.seek(r.start)
           },
           true
         )
@@ -425,7 +425,10 @@ export function sessionDialog(p: GurpsAtlas) {
   const start = d.input("С", isoMinute(epoch, Math.floor(now / 1440) * 1440))
   const end = d.input("По", isoMinute(epoch, now))
   start.type = end.type = "datetime-local"
-  const scope = d.pick("Место", [["", "Вся кампания"], ...p.data.maps.map((m) => [m.id, m.name] as Choice)])
+  const scope = d.pick("Место", [
+    ["", "Вся кампания"],
+    ...p.data.maps.map((m) => [m.id, sceneLabel(p.data, m)] as Choice)
+  ])
   const info = d.help("")
   const extra = d.form.createEl("textarea", {
     placeholder: "Дополнительные открытые вопросы, по одному в строке"

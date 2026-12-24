@@ -15,7 +15,7 @@ export type Table = { id: string; name: string; rows: TableRow[] }
 export type Step = { table: string; dice: number[]; total: number; row?: TableRow }
 export type Member = Pick<
   Actor,
-  "name" | "kind" | "portrait" | "secret" | "sheetId" | "file" | "instance"
+  "name" | "kind" | "portrait" | "size" | "secret" | "sheetId" | "file" | "instance"
 > & { offset: Point; delay: number }
 export type Pack = { id: string; name: string; members: Member[] }
 export type Wave = { name: string; delay: number; actors: Actor[] }
@@ -93,12 +93,13 @@ export function capture(map: Scene, actors: Actor[], minute: number, aspect: num
   const cx = centre("x"),
     cy = centre("y"),
     w = map.widthKm * 1000
-  return actors.map(({ name, kind, portrait, file, sheetId, secret, instance }, i) => ({
+  return actors.map(({ name, kind, portrait, file, sheetId, size, secret, instance }, i) => ({
     name,
     kind,
     portrait,
     file,
     sheetId,
+    size,
     secret,
     delay: 0,
     offset: { x: (pts[i].x - cx) * w, y: ((pts[i].y - cy) * w) / aspect },
@@ -158,6 +159,7 @@ export async function buildWaves(
       kind: m.kind,
       file: m.file,
       portrait: m.portrait,
+      size: m.size,
       secret: m.secret,
       sheetId: m.sheetId,
       instance: state,

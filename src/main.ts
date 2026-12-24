@@ -1,3 +1,4 @@
+import { travelTo } from "./time-ui"
 import { registerPlaces } from "./place-ui"
 import { encounters } from "./encounter-ui"
 import { registerAudience, syncAudience } from "./audience"
@@ -95,6 +96,18 @@ export default class GurpsAtlas extends Plugin {
       }
     })
     this.registerEvent(
+      this.app.vault.on("delete", (file) => {
+        if (!this.data.folderColors) return
+        let changed = false
+        for (const path of Object.keys(this.data.folderColors))
+          if (path === file.path || path.startsWith(file.path + "/")) {
+            delete this.data.folderColors[path]
+            changed = true
+          }
+        if (changed) this.save()
+      })
+    )
+    this.registerEvent(
       this.app.vault.on("rename", (file, old) => {
         let changed = false
         function update(path: string) {
@@ -102,6 +115,10 @@ export default class GurpsAtlas extends Plugin {
           changed = true
           return file.path + path.slice(old.length)
         }
+        if (this.data.folderColors)
+          this.data.folderColors = Object.fromEntries(
+            Object.entries(this.data.folderColors).map(([k, v]) => [update(k), v])
+          )
         for (const card of this.data.cards ?? []) card.file = update(card.file)
         for (const table of this.data.tables ?? []) for (const row of table.rows) row.file = update(row.file)
         for (const pack of this.data.packs ?? [])
@@ -111,6 +128,7 @@ export default class GurpsAtlas extends Plugin {
           }
         for (const map of this.data.maps) {
           map.image = update(map.image)
+          for (const house of map.houses ?? []) house.outside = update(house.outside)
           for (const pin of map.pins) pin.file = update(pin.file)
           for (const actor of [...map.actors, ...(map.waves ?? []).flatMap((w) => w.actors)]) {
             actor.file = update(actor.file)
@@ -137,6 +155,12 @@ export default class GurpsAtlas extends Plugin {
       .catch((e) => {
         new Notice("Ошибка сохранения атласа — " + e)
       })
+  }
+  seek(to: number) {
+    travelTo(this, to, (minute) => {
+      this.data.minute = minute
+      this.refresh()
+    })
   }
   async board() {
     const ws = this.app.workspace

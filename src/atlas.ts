@@ -1,3 +1,8 @@
+import { nextStops, type Stop } from "./stops"
+import { stopsFor, timeOptions, travelTo } from "./time-ui"
+import { approach, entrance, floorList, houseOf, sceneLabel } from "./buildings"
+import { editHouse, floorSource, imageField, transfer } from "./house-ui"
+import type { House } from "./model"
 import { encounters, savePack, deploy, reserves } from "./encounter-ui"
 import type { Pack } from "./encounters"
 import type { Place } from "./places"
@@ -26,7 +31,7 @@ import {
 import { editSheet, sheetPicker } from "./editor"
 import { instanceDialog, templateFor } from "./board"
 import { instantiate } from "./sheet"
-import { button, confirmAction, Dialog, asNumber, select, imageType, imageChoices, type Choice } from "./ui"
+import { button, confirmAction, Dialog, asNumber, select, imageChoices, type Choice } from "./ui"
 
 export const VIEW = "gurps-atlas"
 const kinds: Choice[] = [
@@ -72,8 +77,11 @@ export class Atlas extends ItemView {
   private battle = false
   private undoMove?: HTMLButtonElement
   private placing?: Pack
+  private placingHouse?: House | "new"
   private highlight?: Point
   private placementHint?: HTMLElement
+  private opening = ""
+  private zoomLock = 0
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -112,16 +120,21 @@ export class Atlas extends ItemView {
   }
   choosePlacement(pack: Pack) {
     if (!this.map) return void new Notice("Сначала создайте карту")
+    this.stopPlacement()
     this.placing = pack
+    this.showHint(pack.name)
+  }
+  private showHint(name: string) {
     this.placementHint?.remove()
     const hint = (this.placementHint = this.stage.createDiv({ cls: "ga-drop-hint" }))
-    hint.createSpan({ text: pack.name + " · выберите точку на карте" })
+    hint.createSpan({ text: name + " · выберите точку на карте" })
     button(hint, "Отмена", "x", () => this.stopPlacement(), true)
     this.stage.addClass("ga-placing")
     this.stage.focus({ preventScroll: true })
   }
   private stopPlacement() {
     this.placing = undefined
+    this.placingHouse = undefined
     this.placementHint?.remove()
     this.stage?.removeClass("ga-placing")
   }
@@ -168,31 +181,30 @@ export class Atlas extends ItemView {
       })
       .sort((a, b) => a[1].localeCompare(b[1], "ru"))
   }
-  private editMap(existing?: Scene, floorOf?: Scene, pinAt?: Point) {
+  private editMap(existing?: Scene, floorOf?: House, pinAt?: Point) {
     const dialog = new Dialog(
       this.app,
       existing ? "Настроить карту" : floorOf ? "Добавить этаж" : "Новая карта"
     )
-    const name = dialog.input("Название", existing?.name, "Например, Старая крепость")
-    const image = dialog.pick(
-      "Изображение из хранилища",
-      [["", "Выберите файл"], ...imageChoices(this.app)],
-      existing?.image
+    const source = floorOf && this.map ? floorSource(this.plugin, dialog, this.map) : undefined
+    const owner = existing ? houseOf(this.data, existing) : undefined
+    const name = dialog.input(
+      "Название",
+      existing?.name ?? (floorOf ? "Этаж " + (floorList(this.data, floorOf).length + 1) : ""),
+      "Например, Старая крепость"
     )
-    const upload = dialog.form.createEl("input", {
-      type: "file",
-      attr: { accept: ".png,.svg,.jpg,.jpeg,.webp,.gif,.bmp,.avif" }
-    })
-    upload.onchange = () => {
-      if (upload.files?.length) image.value = ""
-    }
-    image.onchange = () => {
-      upload.value = ""
-    }
-    const size = dialog.input("Ширина всей карты в км", String(existing?.widthKm ?? floorOf?.widthKm ?? 100))
+    const getImage = imageField(this.plugin, dialog, "Изображение из хранилища", existing?.image)
+    const metric = !!(floorOf || owner)
+    const size = dialog.input(
+      metric ? "Ширина плана, м" : "Ширина всей карты в км",
+      String(existing ? existing.widthKm * (metric ? 1000 : 1) : (floorOf?.widthM ?? 100))
+    )
     dialog.help(
-      "Для плана шириной 50 м укажите 0,05. Масштаб используется при создании маршрутов. Файл с диска копируется в папку «Карты»."
+      metric
+        ? "Для плана шириной 50 м укажите 50."
+        : "Масштаб задаёт размеры гексов и расстояния. Для карты шириной 50 м укажите 0,05."
     )
+    source?.bindFields()
     if (existing)
       button(dialog.form, "Удалить карту", "trash-2", () => {
         confirmAction(
@@ -206,7 +218,8 @@ export class Atlas extends ItemView {
             for (const card of this.data.cards ?? []) if (card.map === existing.id) card.map = ""
             if (this.data.turns) delete this.data.turns[existing.id]
             this.back = this.back.filter((id) => id !== existing.id)
-            this.data.current = this.back.pop() ?? this.data.maps[0]?.id ?? ""
+            if (owner?.house.entry === existing.id) owner.house.entry = undefined
+            this.data.current = owner?.parent.id ?? this.back.pop() ?? this.data.maps[0]?.id ?? ""
             this.selected.clear()
             dialog.close()
             this.changed()
@@ -214,17 +227,15 @@ export class Atlas extends ItemView {
         )
       })
     dialog.submit(existing ? "Сохранить" : "Создать", async () => {
-      const widthKm = asNumber(size, 0.000001, 10000000, false)
-      let path = image.value
-      const file = upload.files?.[0]
-      if (file) {
-        if (!imageType.test(file.name)) throw Error("Выберите изображение карты")
-        const vault = this.app.vault
-        if (!vault.getAbstractFileByPath("Карты")) await vault.createFolder("Карты")
-        path = "Карты/" + file.name
-        if (vault.getAbstractFileByPath(path)) path = "Карты/" + uid().slice(0, 8) + "-" + file.name
-        await vault.createBinary(path, await file.arrayBuffer())
+      const linked = source?.selected()
+      if (floorOf && linked) {
+        linked.building = floorOf.id
+        floorOf.entry ??= linked.id
+        this.visit(linked.id, this.map?.building !== floorOf.id)
+        return
       }
+      const widthKm = asNumber(size, metric ? 0.1 : 0.000001, 1e7, false) / (metric ? 1000 : 1)
+      const path = await getImage()
       if (!path) throw Error("Выберите изображение карты")
       const title =
         name.value.trim() ||
@@ -243,14 +254,15 @@ export class Atlas extends ItemView {
         name: title,
         image: path,
         widthKm,
-        building: floorOf?.building ?? uid(),
+        building: floorOf?.id ?? uid(),
         actors: [],
         pins: []
       }
       if (pinAt && this.map)
         this.map.pins.push({ id: uid(), name: title, point: pinAt, map: map.id, file: "" })
       this.data.maps.push(map)
-      this.visit(map.id, !floorOf)
+      if (floorOf) floorOf.entry ??= map.id
+      this.visit(map.id, !floorOf || this.map?.building !== floorOf.id)
     })
   }
   private changed() {
@@ -259,6 +271,7 @@ export class Atlas extends ItemView {
   }
   render() {
     this.observer?.disconnect()
+    this.opening = ""
     this.aspect = 0
     this.stopPlacement()
     this.markers.clear()
@@ -290,14 +303,21 @@ export class Atlas extends ItemView {
       goBack.disabled = !this.back.length
       const maps = select(
         bar,
-        this.data.maps.map((m) => [m.id, m.name]),
+        this.data.maps
+          .filter((m) => m === map || !houseOf(this.data, m))
+          .map((m) => [m.id, sceneLabel(this.data, m)]),
         map.id
       )
       maps.title = "Все карты"
       maps.onchange = () => this.visit(maps.value)
       if (!this.battle) button(bar, "Создать карту", "plus", () => this.editMap(), true)
       button(bar, "Настроить карту", "settings-2", () => this.editMap(map), true)
-      if (!this.battle) button(bar, "Этаж", "layers", () => this.editMap(undefined, map))
+      if (!this.battle)
+        button(bar, "Здание", "house-plus", () => {
+          this.stopPlacement()
+          this.placingHouse = "new"
+          this.showHint("Новое здание")
+        })
     }
     button(bar, "Доска мастера", "panels-top-left", () => void this.plugin.board(), this.battle)
     if (!this.battle) {
@@ -370,7 +390,7 @@ export class Atlas extends ItemView {
       "pointerdown",
       (ev) => {
         if (
-          !this.placing ||
+          (!this.placing && !this.placingHouse) ||
           ev.button !== 0 ||
           (ev.target as Element).closest("button,.ga-instruments,.ga-guide,.ga-drop-hint")
         )
@@ -381,9 +401,14 @@ export class Atlas extends ItemView {
         const pt = this.point(ev.clientX - rect.left, ev.clientY - rect.top)
         if (!this.aspect || pt.x < 0 || pt.y < 0 || pt.x > 1 || pt.y > 1)
           return void new Notice("Выберите точку внутри карты")
-        const pack = this.placing
+        const pack = this.placing,
+          house = this.placingHouse
         this.stopPlacement()
-        this.drop(pack, pt)
+        if (house === "new") editHouse(this.plugin, map, pt)
+        else if (house) {
+          house.point = pt
+          this.changed()
+        } else if (pack) this.drop(pack, pt)
       },
       true
     )
@@ -393,13 +418,20 @@ export class Atlas extends ItemView {
     button(tools, "Отдалить", "minus", () => this.zoom(1 / 1.5), true)
     button(tools, "Вся карта", "maximize", () => this.reset(), true)
     this.undoMove = button(tools, "Отменить перетаскивание", "undo-2", () => this.tactics.undo(), true)
-    const floors = this.data.maps.filter((m) => m.building === map.building)
-    if (floors.length > 1) {
+    const owner = houseOf(this.data, map)
+    if (owner) {
+      const { house, parent } = owner
       const list = stage.createDiv({ cls: "ga-floors" })
-      for (const m of floors) {
-        const b = button(list, m.name, "layers", () => this.visit(m.id, false))
+      list.createEl("strong", { text: house.name })
+      button(list, "Выйти", "door-open", () => this.leave(parent, house))
+      for (const m of floorList(this.data, house)) {
+        const b = button(list, m.name, "layers", () => {
+          if (m !== map) this.visit(m.id, false)
+        })
         if (m === map) b.addClass("mod-cta")
       }
+      button(list, "Добавить этаж", "plus", () => this.editMap(undefined, house))
+      button(list, "Перевести жетоны", "footprints", () => this.changeFloor(map, parent, house))
     }
     this.status = root.createDiv({ cls: "ga-status" })
     if (this.battle) roundBar(this.plugin, map, root, (a) => this.focusActor(a))
@@ -409,6 +441,7 @@ export class Atlas extends ItemView {
       if (stage !== this.stage || !stage.isConnected) return
       loading.remove()
       this.aspect = image.naturalWidth / image.naturalHeight
+      map.aspect = this.aspect
       this.observer = new ResizeObserver(() => this.layout())
       this.observer.observe(stage)
       this.layout()
@@ -542,6 +575,7 @@ export class Atlas extends ItemView {
     this.top = h / 2 - (camera.y * this.width) / this.aspect
     const size = tokenDiameter(this.width / (this.map.widthKm * 1000))
     this.layer.style.setProperty("--piece", size + "px")
+    this.layer.style.setProperty("--metre", this.width / (this.map.widthKm * 1000) + "px")
     this.layer.toggleClass("ga-mini-tokens", size < 24)
     this.layer.style.width = this.width + "px"
     this.layer.style.height = this.width / this.aspect + "px"
@@ -560,7 +594,28 @@ export class Atlas extends ItemView {
       0.3,
       Math.max(300, Math.min(25000, 16000000 / this.fit))
     )
+    const map = this.map!
+    const owner = houseOf(this.data, map)
+    if (
+      factor < 1 &&
+      owner &&
+      zoom < 0.78 &&
+      this.tactics.tool === "hand" &&
+      !this.placing &&
+      !this.placingHouse
+    ) {
+      this.leave(owner.parent, owner.house)
+      return
+    }
     const width = this.fit * zoom
+    if (factor > 1 && this.tactics.tool === "hand" && !this.placing && !this.placingHouse) {
+      const floor = approach(this.data, map, anchor, this.aspect, width, zoom)
+      if (floor) {
+        this.enter(floor)
+        return
+      }
+    }
+    this.opening = ""
     this.cameras.set(this.map!.id, {
       x: clamp(anchor.x + (this.stage.clientWidth / 2 - x) / width, 0, 1),
       y: clamp(anchor.y + ((this.stage.clientHeight / 2 - y) * this.aspect) / width, 0, 1),
@@ -578,6 +633,7 @@ export class Atlas extends ItemView {
       (e.target as Element).closest("button,.ga-tools,.ga-floors,.ga-guide,.ga-instruments")
     stage.onwheel = (e) => {
       e.preventDefault()
+      if (performance.now() < this.zoomLock || (e.target as Element).closest(".ga-floors")) return
       const p = coords(e)
       this.zoom(Math.exp(-clamp(e.deltaY, -240, 240) * 0.002), p.x, p.y)
     }
@@ -637,6 +693,12 @@ export class Atlas extends ItemView {
       if (target.x < 0 || target.y < 0 || target.x > 1 || target.y > 1) return
       const menu = new Menu()
       const group = map.actors.filter((a) => this.selected.has(a.id))
+      menu.addItem((i) =>
+        i
+          .setTitle("Добавить здание")
+          .setIcon("house-plus")
+          .onClick(() => editHouse(this.plugin, map, target))
+      )
       if (group.length) {
         menu.addItem((i) =>
           i
@@ -722,6 +784,16 @@ export class Atlas extends ItemView {
       [["", "Из листа или значок типа"], ...imageChoices(this.app)],
       actor?.portrait
     )
+    const size = dialog.pick(
+      "Диаметр жетона",
+      [
+        ["1", "1 гекс · 1 м"],
+        ["1.25", "1,25 гекса"],
+        ["1.5", "1,5 гекса"],
+        ["2", "2 гекса"]
+      ],
+      String(actor?.size ?? 1)
+    )
     const hidden = dialog.pick(
       "В окне игроков",
       [
@@ -746,6 +818,7 @@ export class Atlas extends ItemView {
         kind: kind.value as Actor["kind"],
         file: file.value,
         portrait: portrait.value,
+        size: Number(size.value),
         secret: hidden.value === "yes",
         sheetId: note ? this.plugin.sheetId(note) : ""
       }
@@ -758,8 +831,9 @@ export class Atlas extends ItemView {
       } else {
         const n = count ? asNumber(count, 1, 100) : 1
         const columns = Math.ceil(Math.sqrt(n))
-        const dx = Math.min(64 / this.width, 0.85 / columns)
-        const dy = Math.min((78 * this.aspect) / this.width, 0.85 / columns)
+        const spacing = Math.max(24, tokenDiameter(this.width / (map.widthKm * 1000)) * +size.value)
+        const dx = Math.min(spacing / this.width, 0.85 / columns)
+        const dy = Math.min((spacing * this.aspect) / this.width, 0.85 / columns)
         const x = Math.min(origin.x, 1 - (columns - 1) * dx)
         const y = Math.min(origin.y, 1 - (Math.ceil(n / columns) - 1) * dy)
         const created: Actor[] = []
@@ -865,7 +939,121 @@ export class Atlas extends ItemView {
     el.style.left = p.x * 100 + "%"
     el.style.top = p.y * 100 + "%"
   }
+  private enter(floor: Scene) {
+    if (this.opening === floor.id) return
+    this.opening = floor.id
+    const stage = this.stage
+    const img = stage.ownerDocument.createElement("img")
+    img.onload = () => {
+      if (stage !== this.stage || this.opening !== floor.id || !stage.isConnected) return
+      this.zoomLock = performance.now() + 240
+      this.cameras.set(floor.id, { x: 0.5, y: 0.5, zoom: 1 })
+      this.visit(floor.id)
+    }
+    img.onerror = () => {
+      if (stage !== this.stage || this.opening !== floor.id) return
+      this.opening = ""
+      new Notice("План недоступен. Проверьте изображение этажа.")
+    }
+    img.src = this.url(floor.image)
+  }
+  private leave(parent: Scene, house: House) {
+    if (this.back.at(-1) === parent.id) this.back.pop()
+    if (!this.cameras.has(parent.id)) this.cameras.set(parent.id, { ...house.point, zoom: 1 })
+    this.zoomLock = performance.now() + 240
+    this.visit(parent.id, false)
+  }
+  private changeFloor(map: Scene, parent: Scene, house: House) {
+    const group = map.actors.filter((a) => this.selected.has(a.id))
+    if (!group.length) return void new Notice("Сначала выделите жетоны")
+    const menu = new Menu()
+    for (const to of [parent, ...floorList(this.data, house)])
+      if (to !== map) {
+        const outside = to === parent
+        menu.addItem((i) =>
+          i.setTitle(outside ? "Выйти · " + parent.name : to.name).onClick(() => {
+            const at = outside ? house.point : { x: 0.5, y: 0.5 }
+            transfer(this.plugin, map, to, group, at, () => {
+              this.cameras.set(to.id, { ...at, zoom: 1 })
+              if (outside) this.leave(parent, house)
+              else this.visit(to.id, false)
+            })
+          })
+        )
+      }
+    const rect = this.stage.getBoundingClientRect()
+    menu.showAtPosition({ x: rect.left + 20, y: rect.top + 55 })
+  }
   private populate(map: Scene) {
+    for (const house of map.houses ?? []) {
+      const door = button(this.layer, house.name, "house", () => {
+        const floor = entrance(this.data, house)
+        if (floor) this.enter(floor)
+        else this.editMap(undefined, house)
+      })
+      door.addClass("ga-house")
+      this.place(door, house.point)
+      const exterior = house.outside && this.url(house.outside)
+      if (exterior) {
+        const roof = door.createEl("img", { attr: { src: exterior, alt: "" } })
+        roof.style.width = "calc(var(--metre) * " + house.widthM + ")"
+        roof.draggable = false
+        roof.onerror = () => roof.remove()
+      }
+      door.oncontextmenu = (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        const menu = new Menu()
+        menu.addItem((i) =>
+          i
+            .setTitle("Перенести здание")
+            .setIcon("move")
+            .onClick(() => {
+              this.stopPlacement()
+              this.placingHouse = house
+              this.showHint(house.name)
+            })
+        )
+        menu.addItem((i) =>
+          i
+            .setTitle("Настроить здание")
+            .setIcon("settings")
+            .onClick(() => editHouse(this.plugin, map, house.point, house))
+        )
+        menu.addItem((i) =>
+          i
+            .setTitle("Добавить этаж")
+            .setIcon("layers")
+            .onClick(() => this.editMap(undefined, house))
+        )
+        const group = map.actors.filter((a) => this.selected.has(a.id))
+        for (const floor of floorList(this.data, house)) {
+          menu.addItem((i) => i.setTitle("Войти · " + floor.name).onClick(() => this.enter(floor)))
+          if (group.length)
+            menu.addItem((i) =>
+              i.setTitle("Перевести выделенных · " + floor.name).onClick(() =>
+                transfer(this.plugin, map, floor, group, { x: 0.5, y: 0.5 }, () => {
+                  this.cameras.delete(floor.id)
+                  this.visit(floor.id)
+                })
+              )
+            )
+        }
+        menu.addItem((i) =>
+          i
+            .setTitle("Ссылка на это место")
+            .setIcon("link")
+            .onClick(() =>
+              placeDialog(
+                this.plugin,
+                { map: map.id, point: house.point, zoom: Math.max(1, this.width / this.fit) },
+                house.name
+              )
+            )
+        )
+        menu.showAtMouseEvent(e)
+      }
+    }
     for (const pin of map.pins) {
       const el = button(this.layer, pin.name, pin.map ? "door-open" : "file-text", () => {
         if (pin.map) this.visit(pin.map)
@@ -909,6 +1097,7 @@ export class Atlas extends ItemView {
       const src = this.url(actor.portrait || (typeof auto === "string" ? auto : ""))
       if (src) marker.createEl("img", { attr: { src } })
       else setIcon(marker.createSpan({ cls: "ga-symbol" }), icons[actor.kind])
+      marker.style.setProperty("--piece-factor", String(actor.size ?? 1))
       marker.toggleClass("ga-concealed", !!actor.secret)
       if (this.battle) {
         const caption = labels(actor)
@@ -1057,7 +1246,10 @@ export class Atlas extends ItemView {
     )
   }
 
-  private jump(minute: number) {
+  private jump(minute: number, stops?: Stop[]) {
+    travelTo(this.plugin, Math.max(0, minute), (at) => this.setTime(at), stops)
+  }
+  private setTime(minute: number) {
     this.data.minute = Math.max(0, minute)
     if (minute < this.start || minute > this.start + this.span)
       this.start = Math.max(0, Math.floor(this.data.minute / this.span) * this.span)
@@ -1107,9 +1299,11 @@ export class Atlas extends ItemView {
           mode.value === "set" ? today : (Date.parse(date.value) - Date.parse(this.data.epoch!)) / 86400000
         if (day < 0) throw Error("Дата раньше начала кампании. Назначьте её текущему дню.")
         if (mode.value === "set") this.data.epoch = calendarDate(date.value, -today)
-        this.jump(day * 1440 + time)
+        this.jump(day * 1440 + time, mode.value === "set" ? [] : undefined)
       })
     }
+    const pause = button(bar, "Остановки времени", "circle-pause", () => timeOptions(this.plugin), true)
+    pause.setAttribute("aria-pressed", String(this.data.pauseEvents !== false))
     const shift = (direction: number) => {
       const next = Math.max(0, this.start + direction * this.span)
       const minute = this.data.minute + next - this.start
@@ -1124,11 +1318,20 @@ export class Atlas extends ItemView {
     })
     this.startLabel = track.createSpan()
     this.endLabel = track.createSpan()
+    let scrub: { origin: number; stops: Stop[] } | undefined
     this.slider.oninput = () => {
-      this.data.minute = Number(this.slider.value) / 60
+      scrub ??= { origin: this.data.minute, stops: stopsFor(this.plugin) }
+      const target = Number(this.slider.value) / 60
+      this.data.minute = nextStops(scrub.stops, scrub.origin, target)[0]?.at ?? target
       this.draw()
     }
-    this.slider.onchange = () => this.plugin.save()
+    this.slider.onchange = () => {
+      const target = Number(this.slider.value) / 60
+      if (scrub) this.data.minute = scrub.origin
+      const events = scrub?.stops
+      scrub = undefined
+      this.jump(target, events)
+    }
     this.range()
     button(bar, "Следующий интервал", "chevron-right", () => shift(1), true)
     const spans: Choice[] = [

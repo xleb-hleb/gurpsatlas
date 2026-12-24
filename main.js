@@ -24,8 +24,260 @@ __export(main_exports, {
 });
 module.exports = __toCommonJS(main_exports);
 
-// src/place-ui.ts
-var import_obsidian2 = require("obsidian");
+// src/model.ts
+function localDate() {
+  const now = /* @__PURE__ */ new Date();
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())).toISOString().slice(0, 10);
+}
+function calendarDate(epoch, days) {
+  const date = /* @__PURE__ */ new Date(epoch + "T00:00:00Z");
+  if (!Number.isFinite(date.getTime()) || date.toISOString().split("T")[0] !== epoch)
+    throw Error("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0434\u0430\u0442\u0443");
+  date.setUTCDate(date.getUTCDate() + days);
+  if (!Number.isFinite(date.getTime())) throw Error("\u0414\u0430\u0442\u0430 \u0432\u044B\u0445\u043E\u0434\u0438\u0442 \u0437\u0430 \u043F\u0440\u0435\u0434\u0435\u043B\u044B \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044F");
+  return date.toISOString().split("T")[0];
+}
+function stamp(data, minute = data.minute, seconds = true) {
+  if (minute > 9e10) return clock(minute, seconds);
+  const date = calendarDate(data.epoch ?? localDate(), Math.floor(minute / 1440));
+  const display = date.replace(/^(\d+)-(\d\d)-(\d\d)$/, "$3.$2.$1");
+  return display + " \xB7 " + clock(minute, seconds).split(" \xB7 ")[1];
+}
+function clamp(n, min, max) {
+  return Math.max(min, Math.min(max, n));
+}
+function position(actor, minute) {
+  let point = actor.origin;
+  for (const leg of actor.legs) {
+    if (minute < leg.start) break;
+    if (minute < leg.end) {
+      const t = (minute - leg.start) / (leg.end - leg.start);
+      return { x: leg.from.x + (leg.to.x - leg.from.x) * t, y: leg.from.y + (leg.to.y - leg.from.y) * t };
+    }
+    point = leg.to;
+  }
+  return point;
+}
+function stopAt(actor, minute) {
+  const here = position(actor, minute);
+  actor.legs = actor.legs.filter((leg) => leg.start < minute);
+  const last = actor.legs.at(-1);
+  if (last && last.end > minute) {
+    last.to = here;
+    last.end = minute;
+  }
+}
+function plan(actors, destination, minute, widthKm, aspect) {
+  const starts = actors.map((actor) => position(actor, minute));
+  function displacement(axis) {
+    const values = starts.map((p) => p[axis]);
+    const center = values.reduce((sum2, v) => sum2 + v, 0) / values.length;
+    return clamp(destination[axis] - center, -Math.min(...values), 1 - Math.max(...values));
+  }
+  const dx = displacement("x");
+  const dy = displacement("y");
+  const km = Math.hypot(dx, dy / aspect) * widthKm;
+  return {
+    km,
+    apply(speed) {
+      if (!(km > 0 && speed > 0 && Number.isFinite(speed))) throw Error("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u0438 \u0440\u0430\u0441\u0441\u0442\u043E\u044F\u043D\u0438\u0435");
+      const end = minute + 60 * km / speed;
+      const group = crypto.randomUUID();
+      actors.forEach((actor, i) => {
+        stopAt(actor, minute);
+        const from = starts[i];
+        actor.legs.push({ group, start: minute, end, from, to: { x: from.x + dx, y: from.y + dy } });
+      });
+      return end;
+    }
+  };
+}
+function clock(minute, seconds = false) {
+  const ticks = Math.floor(minute * 60 + 1e-6);
+  const value = Math.floor(ticks / 60);
+  const digits = (n) => String(n).padStart(2, "0");
+  const time = digits(Math.floor(value / 60) % 24) + ":" + digits(value % 60);
+  return "\u0414\u0435\u043D\u044C " + (1 + Math.floor(value / 1440)) + " \xB7 " + time + (seconds ? ":" + digits(ticks % 60) : "");
+}
+function arrival(minute) {
+  return Math.ceil(minute * 60 - 1e-6) / 60;
+}
+function travelTime(minutes) {
+  const seconds = Math.max(1, Math.ceil(minutes * 60 - 1e-6));
+  const units = [
+    [Math.floor(seconds / 86400), "\u0434\u043D."],
+    [Math.floor(seconds / 3600) % 24, "\u0447"],
+    [Math.floor(seconds / 60) % 60, "\u043C\u0438\u043D"],
+    [seconds % 60, "\u0441"]
+  ];
+  return units.filter(([n]) => n).map((pair) => pair.join(" ")).join(" ");
+}
+function darkness(minute) {
+  return 0.54 * clamp(0.5 + 1.65 * Math.cos(minute * Math.PI / 720), 0, 1);
+}
+function check(total, target) {
+  if (total <= 4 || total === 5 && target >= 15 || total === 6 && target >= 16) return "\u041A\u0440\u0438\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0443\u0441\u043F\u0435\u0445";
+  if (total === 18 || total === 17 && target <= 15 || total >= target + 10) return "\u041A\u0440\u0438\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043F\u0440\u043E\u0432\u0430\u043B";
+  if (total >= 17 || total > target) return "\u041F\u0440\u043E\u0432\u0430\u043B";
+  return "\u0423\u0441\u043F\u0435\u0445";
+}
+function roll(count, modifier, target) {
+  if (!Number.isInteger(count) || count < 1 || count > 100 || !Number.isSafeInteger(modifier))
+    throw Error("\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043E\u0442 1 \u0434\u043E 100 \u043A\u0443\u0431\u0438\u043A\u043E\u0432 \u0438 \u0446\u0435\u043B\u0443\u044E \u043F\u043E\u043F\u0440\u0430\u0432\u043A\u0443");
+  const dice = Array.from({ length: count }, () => 1 + Math.floor(6 * Math.random()));
+  const sum2 = dice.reduce((a, b) => a + b, 0);
+  const sign2 = modifier ? (modifier > 0 ? "+" : "") + modifier : "";
+  const faces = "[" + dice.join(" \xB7 ") + "]";
+  if (target === void 0) return `${count}d6${sign2}  ${faces} = ${sum2 + modifier}`;
+  const level = target + modifier;
+  return `${faces} = ${sum2} \u043F\u0440\u043E\u0442\u0438\u0432 ${level} \xB7 ${check(sum2, level)}`;
+}
+
+// src/buildings.ts
+function houseOf(data, scene) {
+  for (const parent of data.maps) {
+    const house = parent.houses?.find((h) => h.id === scene.building);
+    if (house) return { house, parent };
+  }
+}
+function floorList(data, house) {
+  return data.maps.filter((m) => m.building === house.id);
+}
+function entrance(data, house) {
+  const floors = floorList(data, house);
+  return floors.find((f) => f.id === house.entry) ?? floors[0];
+}
+function sceneLabel(data, scene) {
+  const owner = houseOf(data, scene);
+  return owner ? owner.house.name + " \xB7 " + scene.name : scene.name;
+}
+function approach(data, scene, anchor, aspect, pixelWidth, zoom) {
+  let nearest = Infinity;
+  let found;
+  for (const h of scene.houses ?? []) {
+    if (!h.zoom || zoom < h.zoom) continue;
+    const dx = h.point.x - anchor.x, dy = (h.point.y - anchor.y) / aspect;
+    const distance2 = Math.hypot(dx, dy) * pixelWidth;
+    const reach = Math.max(24, h.widthM * pixelWidth / (scene.widthKm * 2e3));
+    const floor = entrance(data, h);
+    if (distance2 <= reach && distance2 < nearest && floor) {
+      found = floor;
+      nearest = distance2;
+    }
+  }
+  return found;
+}
+
+// src/calendar.ts
+function isoMinute(epoch, minute) {
+  const day = Math.floor(minute / 1440);
+  const minutes = Math.floor(minute - day * 1440);
+  const two = (n) => String(n).padStart(2, "0");
+  return calendarDate(epoch, day) + "T" + two(Math.floor(minutes / 60)) + ":" + two(minutes % 60);
+}
+function asMinute(epoch, value) {
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ]([01]\d|2[0-3]):([0-5]\d)(?::00)?)?$/.exec(value);
+  if (!m) throw Error("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0434\u0430\u0442\u0443 \u0438 \u0432\u0440\u0435\u043C\u044F");
+  return (Date.parse(calendarDate(m[1], 0)) - Date.parse(epoch)) / 6e4 + Number(m[2] || 0) * 60 + Number(m[3] || 0);
+}
+function interval(epoch, start, end) {
+  const a = asMinute(epoch, start), b = end ? asMinute(epoch, end) : a;
+  if (b < a) throw Error("\u041E\u043A\u043E\u043D\u0447\u0430\u043D\u0438\u0435 \u0440\u0430\u043D\u044C\u0448\u0435 \u043D\u0430\u0447\u0430\u043B\u0430");
+  return { start: a, end: b };
+}
+function segment(start, end, left, span) {
+  if (end < left || start >= left + span || end === left && end !== start) return;
+  const x = Math.max(0, start - left);
+  return { offset: x / span * 100, width: (Math.min(end - left, span) - x) / span * 100 };
+}
+
+// src/session.ts
+function inWindow(r, from, to) {
+  return r.start < to + 1 && r.end >= from && r.status !== "\u041E\u0442\u043C\u0435\u043D\u0435\u043D\u043E";
+}
+function excerpt(body) {
+  const source = body.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
+  const paragraph = [];
+  let fence = "";
+  for (const raw of source.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (fence) {
+      if (line === fence) fence = "";
+      continue;
+    }
+    const code = line.match(/^(`{3,}|~{3,})/);
+    if (code) {
+      fence = code[1];
+      continue;
+    }
+    if (/^#+\s+(вопросы|открытые вопросы|этапы|что выяснить)\s*$/i.test(line)) break;
+    if (!line || /^#|^[-*+]\s+|^\[.*\]\(obsidian:\/\//.test(line)) {
+      if (paragraph.length) break;
+      continue;
+    }
+    if (!line.endsWith("?")) paragraph.push(line);
+  }
+  return paragraph.join(" ");
+}
+function questions(text) {
+  const lines2 = text.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "").split(/\r?\n/);
+  const items = [];
+  let fence = "", block = false;
+  for (const line of lines2) {
+    const delimiter = line.trim().match(/^(`{3,}|~{3,})/);
+    if (fence) {
+      if (line.trim() === fence) fence = "";
+      continue;
+    }
+    if (delimiter) {
+      fence = delimiter[1];
+      continue;
+    }
+    if (/^#+ /.test(line)) {
+      block = /^#+\s+(открытые вопросы|вопросы|что выяснить)\s*$/i.test(line);
+      continue;
+    }
+    if (/^\s*[-*+]\s+\[[^ ]\]/.test(line)) continue;
+    const task = line.match(/^\s*[-*+]\s+\[ \]\s*(.*)/);
+    const clean3 = (task?.[1] ?? line.replace(/^\s*[-*+]\s+/, "")).trim();
+    if (clean3 && (task || block || clean3.endsWith("?"))) items.push(clean3);
+  }
+  return items;
+}
+function report(epoch, from, to, records, extra) {
+  const date = (n) => isoMinute(epoch, n).replace("T", " ");
+  const lines2 = ["_\u0418\u0433\u0440\u043E\u0432\u043E\u0435 \u0432\u0440\u0435\u043C\u044F \xB7 " + date(from) + " \u2014 " + date(to) + "_"];
+  const rows = records.filter((r) => inWindow(r, from, to)).sort((a, b) => a.start - b.start);
+  const journal2 = [], quests = [], planned = [];
+  const open = /* @__PURE__ */ new Set();
+  for (const r of rows) {
+    const source = r.path ? "[[" + r.path.replace(/\.md$/, "") + "|" + r.title.replace(/[\[\]|]/g, " ") + "]]" : r.title;
+    const location = [r.track, r.map].filter(Boolean).join(" / ");
+    const line = "- " + date(r.start) + " \xB7 " + source + (location ? " \xB7 " + location : "");
+    const links = r.links.filter((l) => !r.detail?.includes(l));
+    const detail = [r.detail?.trim() || excerpt(r.body ?? ""), links.join(" \xB7 ")].filter(Boolean).map((s) => "\n  " + s.replace(/\n/g, "\n  ")).join("");
+    if (r.kind === "\u0417\u0430\u0434\u0430\u043D\u0438\u0435") quests.push(line + " \xB7 " + r.status + detail);
+    else if (r.kind === "\u0412\u043E\u043F\u0440\u043E\u0441") {
+      if (r.status !== "\u0413\u043E\u0442\u043E\u0432\u043E") open.add(source);
+    } else if (r.status === "\u0412 \u043F\u043B\u0430\u043D\u0430\u0445") planned.push(line + detail);
+    else journal2.push(line + detail);
+    if (r.kind !== "\u0412\u043E\u043F\u0440\u043E\u0441" && r.status !== "\u0412 \u043F\u043B\u0430\u043D\u0430\u0445") {
+      for (const text of questions(r.body ?? r.detail ?? "")) open.add(text + " \u2014 " + source);
+    }
+  }
+  for (const v of extra.split(/\r?\n/)) if (v.trim()) open.add(v.trim());
+  function section(title, items) {
+    lines2.push("", "## " + title, "", ...items.length ? items : ["_\u041D\u0435\u0442 \u0437\u0430\u043F\u0438\u0441\u0435\u0439_"]);
+  }
+  section("\u0425\u0440\u043E\u043D\u0438\u043A\u0430", journal2);
+  section("\u0417\u0430\u0434\u0430\u043D\u0438\u044F", quests);
+  section(
+    "\u041E\u0442\u043A\u0440\u044B\u0442\u044B\u0435 \u0432\u043E\u043F\u0440\u043E\u0441\u044B",
+    [...open].map((v) => "- [ ] " + v)
+  );
+  if (planned.length) section("\u041F\u043B\u0430\u043D\u044B \u0431\u0435\u0437 \u043E\u0442\u043C\u0435\u0442\u043A\u0438 \u043E \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u0438", planned);
+  return lines2.join("\n") + "\n";
+}
 
 // src/places.ts
 var action = "gurps-atlas-place";
@@ -49,6 +301,9 @@ function parsePlace(params) {
     throw Error("\u041D\u0435\u043A\u043E\u0440\u0440\u0435\u043A\u0442\u043D\u0430\u044F \u0441\u0441\u044B\u043B\u043A\u0430 \u043D\u0430 \u043A\u0430\u0440\u0442\u0443");
   return { map, point, zoom: factor, pin: typeof pin === "string" ? pin : void 0 };
 }
+
+// src/planner.ts
+var import_obsidian2 = require("obsidian");
 
 // src/ui.ts
 var import_obsidian = require("obsidian");
@@ -132,7 +387,610 @@ function confirmAction(app, message, action2) {
   dialog.submit("\u0423\u0434\u0430\u043B\u0438\u0442\u044C", action2, true);
 }
 
+// src/planner.ts
+var PLAN = "gurps-plan";
+var kinds = ["\u0421\u043E\u0431\u044B\u0442\u0438\u0435", "\u0417\u0430\u0434\u0430\u043D\u0438\u0435", "\u0421\u0446\u0435\u043D\u0430", "\u0423\u043B\u0438\u043A\u0430", "\u0417\u0430\u043C\u0435\u0442\u043A\u0430", "\u0412\u043E\u043F\u0440\u043E\u0441"];
+var states = ["\u0412 \u043F\u043B\u0430\u043D\u0430\u0445", "\u0412 \u043F\u0440\u043E\u0446\u0435\u0441\u0441\u0435", "\u0413\u043E\u0442\u043E\u0432\u043E", "\u041E\u0442\u043C\u0435\u043D\u0435\u043D\u043E"];
+var options = (a) => a.map((v) => [v, v]);
+function dateText(epoch, n) {
+  const [date, time] = isoMinute(epoch, n).split("T");
+  return date.split("-").reverse().join(".") + " " + time;
+}
+function collect(p) {
+  const rows = [], errors = [];
+  for (const file of p.app.vault.getMarkdownFiles()) {
+    const fm = p.app.metadataCache.getFileCache(file)?.frontmatter;
+    if (!fm?.["gm-kind"]) continue;
+    try {
+      rows.push({
+        file,
+        title: String(fm["gm-title"] || file.basename),
+        track: String(fm["gm-track"] || "\u041E\u0441\u043D\u043E\u0432\u043D\u0430\u044F \u043B\u0438\u043D\u0438\u044F"),
+        kind: String(fm["gm-kind"]),
+        status: String(fm["gm-status"] || states[0]),
+        map: String(fm["gm-map"] || ""),
+        links: [].concat(fm["gm-links"] ?? []).map(String),
+        ...interval(p.data.epoch, String(fm["gm-start"] ?? ""), String(fm["gm-end"] ?? ""))
+      });
+    } catch {
+      errors.push(file);
+    }
+  }
+  for (const c of p.data.cards ?? []) {
+    if (c.at === void 0) continue;
+    rows.push({
+      title: c.title,
+      track: "\u0416\u0443\u0440\u043D\u0430\u043B \u0434\u043E\u0441\u043A\u0438",
+      kind: kinds[0],
+      status: states[2],
+      map: c.map,
+      start: c.at,
+      end: c.at,
+      links: c.file ? ["[[" + c.file + "]]"] : [],
+      detail: c.text
+    });
+  }
+  rows.sort((a, b) => a.start - b.start || a.title.localeCompare(b.title));
+  return { rows, errors };
+}
+function planDialog(p, kind, existing, track = "", minute = p.data.minute) {
+  const d = new Dialog(p.app, existing ? "\u0418\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0437\u0430\u043F\u0438\u0441\u044C" : "\u041F\u043B\u0430\u043D \u043A\u0430\u043C\u043F\u0430\u043D\u0438\u0438 \xB7 " + kind);
+  d.modalEl.addClass("ga-plan-modal");
+  const epoch = p.data.epoch;
+  const title = d.input("\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435", existing?.title);
+  const type = d.pick("\u0412\u0438\u0434", options(kinds), kind);
+  const status = d.pick("\u0421\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u0435", options(states), existing?.status ?? states[0]);
+  const lane = d.input("\u0421\u044E\u0436\u0435\u0442\u043D\u0430\u044F \u043B\u0438\u043D\u0438\u044F", existing?.track || track || "\u041E\u0441\u043D\u043E\u0432\u043D\u0430\u044F \u043B\u0438\u043D\u0438\u044F");
+  const list = d.form.createEl("datalist", { attr: { id: crypto.randomUUID() } });
+  for (const name of new Set(collect(p).rows.map((r) => r.track))) list.createEl("option", { value: name });
+  lane.setAttribute("list", list.id);
+  const start = d.input("\u041D\u0430\u0447\u0430\u043B\u043E", isoMinute(epoch, existing?.start ?? minute));
+  const end = d.input(
+    "\u041A\u043E\u043D\u0435\u0446 \xB7 \u043D\u0435\u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u043E",
+    existing && existing.start !== existing.end ? isoMinute(epoch, existing.end) : ""
+  );
+  start.type = end.type = "datetime-local";
+  const map = d.pick(
+    "\u041A\u0430\u0440\u0442\u0430",
+    [["", "\u0411\u0435\u0437 \u043A\u0430\u0440\u0442\u044B"], ...p.data.maps.map((m) => [m.id, sceneLabel(p.data, m)])],
+    existing?.map ?? p.data.current
+  );
+  const spot = existing ? null : d.pick("\u041C\u0435\u0442\u043A\u0430 \u0434\u043B\u044F \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0430", [["", "\u0411\u0435\u0437 \u043C\u0435\u0442\u043A\u0438"]]);
+  const fillSpots = () => {
+    if (!spot) return;
+    spot.empty();
+    spot.createEl("option", { value: "", text: "\u0411\u0435\u0437 \u043C\u0435\u0442\u043A\u0438" });
+    const scene = p.data.maps.find((m) => m.id === map.value);
+    for (const pin of scene?.pins ?? []) spot.createEl("option", { value: pin.id, text: pin.name });
+    spot.parentElement.hidden = !scene?.pins.length;
+  };
+  map.onchange = fillSpots;
+  fillSpots();
+  const links = new Set(existing?.links ?? []);
+  const files = p.app.vault.getMarkdownFiles().filter((f) => f !== existing?.file).sort((a, b) => a.path.localeCompare(b.path));
+  const add = d.pick("\u0421\u0432\u044F\u0437\u0430\u0442\u044C \u0441 \u0437\u0430\u043C\u0435\u0442\u043A\u043E\u0439", [
+    ["", "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0430, \u0437\u0430\u0434\u0430\u043D\u0438\u0435 \u0438\u043B\u0438 \u0437\u0430\u043C\u0435\u0442\u043A\u0443\u2026"],
+    ...files.map((f) => [f.path, f.path.slice(0, -3)])
+  ]);
+  const chips = d.form.createDiv({ cls: "ga-tabs" });
+  function draw() {
+    chips.empty();
+    for (const link of links)
+      button(chips, link, "x", () => {
+        links.delete(link);
+        draw();
+      });
+  }
+  draw();
+  add.onchange = () => {
+    if (add.value) links.add("[[" + add.value.slice(0, -3) + "]]");
+    add.value = "";
+    draw();
+  };
+  const body = existing ? null : d.form.createEl("textarea", { placeholder: "\u041E\u043F\u0438\u0441\u0430\u043D\u0438\u0435, \u0446\u0435\u043B\u0438, \u0443\u0441\u043B\u043E\u0432\u0438\u044F \u0438\u043B\u0438 \u043F\u043E\u0434\u0441\u043A\u0430\u0437\u043A\u0438 \u0434\u043B\u044F \u043C\u0430\u0441\u0442\u0435\u0440\u0430" });
+  if (existing) d.help("\u041E\u043F\u0438\u0441\u0430\u043D\u0438\u0435 \u0438 \u0437\u0430\u0434\u0430\u0447\u0438 \u0440\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u0443\u044E\u0442\u0441\u044F \u0432 \u0441\u0430\u043C\u043E\u0439 \u0437\u0430\u043C\u0435\u0442\u043A\u0435.");
+  d.submit(existing ? "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C" : "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0437\u0430\u043C\u0435\u0442\u043A\u0443", async () => {
+    const name = title.value.trim();
+    if (!name || !lane.value.trim()) throw Error("\u0417\u0430\u043F\u043E\u043B\u043D\u0438\u0442\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0438 \u0441\u044E\u0436\u0435\u0442\u043D\u0443\u044E \u043B\u0438\u043D\u0438\u044E");
+    interval(epoch, start.value, end.value);
+    const fields = {
+      "gm-title": name,
+      "gm-kind": type.value,
+      "gm-status": status.value,
+      "gm-track": lane.value.trim(),
+      "gm-start": start.value,
+      "gm-end": end.value,
+      "gm-map": map.value,
+      "gm-links": [...links]
+    };
+    if (existing?.file) {
+      await p.app.fileManager.processFrontMatter(existing.file, (fm) => Object.assign(fm, fields));
+    } else {
+      const path2 = await p.sheetPath(name, "\u041A\u0430\u043C\u043F\u0430\u043D\u0438\u044F");
+      const meta = (0, import_obsidian2.stringifyYaml)({ tags: ["gurps/campaign"], "gm-id": crypto.randomUUID(), ...fields });
+      const chosen = p.data.maps.find((m) => m.id === map.value)?.pins.find((pin) => pin.id === spot?.value);
+      const content = "---\n" + meta.trimEnd() + "\n---\n\n" + (chosen ? placeLink(p.app.vault.getName(), chosen.name, {
+        map: map.value,
+        pin: chosen.id,
+        point: chosen.point,
+        zoom: 4
+      }) + "\n\n" : "") + (body?.value.trim() || "") + (type.value === "\u0417\u0430\u0434\u0430\u043D\u0438\u0435" ? "\n\n## \u042D\u0442\u0430\u043F\u044B\n\n- [ ] " : "") + "\n";
+      await p.app.vault.create(path2 + ".md", content);
+    }
+    new import_obsidian2.Notice(existing ? "\u041F\u043B\u0430\u043D \u043E\u0431\u043D\u043E\u0432\u043B\u0451\u043D" : "\u0412 \u043F\u043B\u0430\u043D \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u043E \xB7 " + name);
+  });
+}
+async function showPlan(p) {
+  const ws = p.app.workspace;
+  let leaf = ws.getLeavesOfType(PLAN)[0];
+  if (!leaf) {
+    leaf = ws.getLeaf("tab");
+    await leaf.setViewState({ type: PLAN, active: true });
+  }
+  await ws.revealLeaf(leaf);
+}
+var Planner = class extends import_obsidian2.ItemView {
+  constructor(leaf, p) {
+    super(leaf);
+    this.p = p;
+  }
+  p;
+  lane = "";
+  filter = "";
+  query = "";
+  step = 1440;
+  base;
+  table;
+  getDisplayText() {
+    return "\u041F\u043B\u0430\u043D \u043A\u0430\u043C\u043F\u0430\u043D\u0438\u0438";
+  }
+  getViewType() {
+    return PLAN;
+  }
+  getIcon() {
+    return "gantt-chart";
+  }
+  async onOpen() {
+    this.contentEl.addClass("ga-plan");
+    this.registerEvent(this.app.metadataCache.on("resolved", () => this.render()));
+    this.registerEvent(
+      this.app.metadataCache.on("changed", (_file, _text, cache) => {
+        if (cache.frontmatter?.["gm-kind"]) this.render();
+      })
+    );
+    this.registerEvent(this.app.vault.on("delete", () => this.render()));
+    this.registerEvent(this.app.vault.on("rename", () => this.render()));
+    this.render();
+  }
+  render() {
+    const root = this.contentEl;
+    if (root.querySelector("input:focus")) {
+      this.draw();
+      return;
+    }
+    root.empty();
+    const header = root.createDiv({ cls: "ga-plan-head" });
+    header.createEl("h2", { text: this.getDisplayText() });
+    button(
+      header,
+      "\u0421\u043E\u0431\u044B\u0442\u0438\u0435",
+      "calendar-plus",
+      () => planDialog(this.p, kinds[0], void 0, this.lane, this.base ?? this.p.data.minute)
+    ).addClass("mod-cta");
+    button(
+      header,
+      "\u0417\u0430\u0434\u0430\u043D\u0438\u0435",
+      "list-plus",
+      () => planDialog(this.p, kinds[1], void 0, this.lane, this.base ?? this.p.data.minute)
+    );
+    button(
+      header,
+      "\u0417\u0430\u043C\u0435\u0442\u043A\u0430",
+      "notebook-pen",
+      () => planDialog(this.p, kinds[4], void 0, this.lane, this.base ?? this.p.data.minute)
+    );
+    button(header, "\u0418\u0442\u043E\u0433\u0438 \u0441\u0435\u0441\u0441\u0438\u0438", "notebook-text", () => sessionDialog(this.p));
+    const bar = root.createDiv({ cls: "ga-tabs" });
+    const { rows, errors } = collect(this.p);
+    const names = [...new Set(rows.map((r) => r.track))];
+    if (!names.includes(this.lane)) this.lane = "";
+    const lane = select(bar, [["", "\u0412\u0441\u0435 \u043B\u0438\u043D\u0438\u0438"], ...options(names)], this.lane);
+    lane.onchange = () => {
+      this.lane = lane.value;
+      this.draw();
+    };
+    const status = select(bar, [["", "\u0412\u0441\u0435 \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F"], ...options(states)], this.filter);
+    status.onchange = () => {
+      this.filter = status.value;
+      this.draw();
+    };
+    const search = bar.createEl("input", {
+      type: "search",
+      value: this.query,
+      placeholder: "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435, \u0432\u0438\u0434, \u0441\u0432\u044F\u0437\u044C\u2026"
+    });
+    search.oninput = () => {
+      this.query = search.value;
+      this.draw();
+    };
+    const scale = select(
+      bar,
+      [
+        ["60", "\u0427\u0430\u0441\u044B"],
+        ["1440", "\u0414\u043D\u0438"],
+        ["10080", "\u041D\u0435\u0434\u0435\u043B\u0438"]
+      ],
+      String(this.step)
+    );
+    scale.onchange = () => {
+      this.step = Number(scale.value);
+      this.draw();
+    };
+    for (const file of errors)
+      button(
+        root,
+        "\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0434\u0430\u0442\u044B \xB7 " + file.basename,
+        "triangle-alert",
+        () => void this.p.openNote(file.path)
+      );
+    this.table = root.createDiv({ cls: "ga-plan-body" });
+    this.draw();
+  }
+  draw() {
+    const root = this.table;
+    if (!root) return;
+    const data = this.p.data, epoch = data.epoch;
+    const center = this.base ?? data.minute;
+    const count = this.step === 60 ? 12 : 10;
+    const left = (Math.floor(center / this.step) - 1) * this.step, span = this.step * count;
+    const { rows } = collect(this.p);
+    const visible2 = rows.filter(
+      (r) => (!this.lane || r.track === this.lane) && (!this.filter || r.status === this.filter) && [r.title, r.track, r.kind, ...r.links].join(" ").toLowerCase().includes(this.query.trim().toLowerCase())
+    );
+    root.empty();
+    const nav = root.createDiv({ cls: "ga-plan-head" });
+    const shift = (by) => {
+      this.base = center + by;
+      this.draw();
+    };
+    button(nav, "\u041D\u0430\u0437\u0430\u0434", "chevron-left", () => shift(-span), true);
+    nav.createEl("strong", {
+      text: dateText(epoch, left).split(" ")[0] + " \u2014 " + dateText(epoch, left + span - 1).split(" ")[0]
+    });
+    button(nav, "\u0412\u043F\u0435\u0440\u0451\u0434", "chevron-right", () => shift(span), true);
+    button(nav, "\u0421\u0435\u0439\u0447\u0430\u0441 \xB7 " + stamp(data, data.minute, false), "clock", () => {
+      this.base = void 0;
+      this.draw();
+    });
+    const board = root.createDiv({ cls: "ga-gantt" });
+    board.style.setProperty("--ga-cols", String(count));
+    const line = (cls = "") => board.createDiv({ cls: "ga-plan-row " + cls });
+    const labels3 = line("ga-plan-labels");
+    labels3.createSpan({ text: "\u0417\u0430\u043F\u0438\u0441\u0438 \xB7 " + visible2.length });
+    const ticks = labels3.createDiv({ cls: "ga-plan-ticks" });
+    for (let i = 0; i < count; i++) {
+      const at = left + this.step * i;
+      const value = dateText(epoch, at);
+      const tick = button(
+        ticks,
+        this.step === 60 ? value.slice(-5) : value.slice(0, 5),
+        "",
+        () => planDialog(this.p, kinds[0], void 0, this.lane, at)
+      );
+      tick.title = "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0441\u043E\u0431\u044B\u0442\u0438\u0435 \xB7 " + value;
+      tick.toggleClass("is-now", data.minute >= at && data.minute < at + this.step);
+    }
+    if (!visible2.length)
+      root.createDiv({
+        cls: "ga-empty",
+        text: rows.length ? "\u041D\u0435\u0442 \u0437\u0430\u043F\u0438\u0441\u0435\u0439 \u043F\u043E \u0437\u0430\u0434\u0430\u043D\u043D\u044B\u043C \u0444\u0438\u043B\u044C\u0442\u0440\u0430\u043C" : "\u041D\u0430\u0436\u043C\u0438\u0442\u0435 \u043D\u0430 \u0434\u0430\u0442\u0443 \u0438\u043B\u0438 \u0441\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u0437\u0430\u0434\u0430\u043D\u0438\u0435. \u0414\u043B\u044F \u043F\u0430\u0440\u0430\u043B\u043B\u0435\u043B\u044C\u043D\u043E\u0433\u043E \u0441\u044E\u0436\u0435\u0442\u0430 \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u0434\u0440\u0443\u0433\u043E\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u043B\u0438\u043D\u0438\u0438."
+      });
+    for (const name of new Set(visible2.map((r) => r.track))) {
+      const section = line("ga-plan-track");
+      section.createEl("strong", { text: name });
+      const items = visible2.filter((r) => r.track === name);
+      section.createSpan({
+        text: items.filter((i) => i.status === states[2]).length + " \u0438\u0437 " + items.length + " \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u043E"
+      });
+      for (const r of items) {
+        const row = line();
+        const info = row.createDiv({ cls: "ga-task" });
+        const tools = info.createDiv({ cls: "ga-task-name" });
+        const open = () => r.file ? void this.p.openNote(r.file.path, "tab") : void this.p.board();
+        button(tools, r.title, r.kind === "\u0417\u0430\u0434\u0430\u043D\u0438\u0435" ? "list-checks" : "calendar", open);
+        if (r.file) button(tools, "\u0418\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0437\u0430\u043F\u0438\u0441\u044C", "pencil", () => planDialog(this.p, r.kind, r), true);
+        const scene = data.maps.find((m) => m.id === r.map);
+        if (scene)
+          button(
+            tools,
+            scene.name,
+            "map",
+            () => {
+              data.current = scene.id;
+              this.p.refresh();
+              void this.p.show();
+            },
+            true
+          );
+        button(
+          tools,
+          "\u041F\u0435\u0440\u0435\u0432\u0435\u0441\u0442\u0438 \u0447\u0430\u0441\u044B \u043A\u0430\u0440\u0442\u044B \u043D\u0430 \u043D\u0430\u0447\u0430\u043B\u043E",
+          "clock-arrow-up",
+          () => {
+            if (r.start < 0) return void new import_obsidian2.Notice("\u042D\u0442\u0430 \u0434\u0430\u0442\u0430 \u0440\u0430\u043D\u044C\u0448\u0435 \u043F\u0435\u0440\u0432\u043E\u0433\u043E \u0434\u043D\u044F \u043A\u0430\u043C\u043F\u0430\u043D\u0438\u0438");
+            this.base = void 0;
+            this.p.seek(r.start);
+          },
+          true
+        );
+        const when = dateText(epoch, r.start) + (r.end !== r.start ? " \u2014 " + dateText(epoch, r.end) : "");
+        const meta = info.createEl("small", { text: r.kind + " \xB7 " + r.status + " \xB7 " + when });
+        meta.title = r.detail || when;
+        if (r.links.length) {
+          const links = info.createDiv({ cls: "ga-task-links" });
+          for (const l of r.links) {
+            const path2 = l.replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0];
+            button(
+              links,
+              path2.split("/").pop() || path2,
+              "",
+              () => void this.app.workspace.openLinkText(path2, r.file?.path ?? "", "tab")
+            );
+          }
+        }
+        const area = row.createDiv({ cls: "ga-plan-area" });
+        const part = segment(r.start, r.end, left, span);
+        if (part) {
+          const bar = button(area, r.title, "", () => r.file ? planDialog(this.p, r.kind, r) : open());
+          bar.title = r.title + " \xB7 " + when;
+          bar.addClass("ga-plan-bar", "ga-state-" + states.indexOf(r.status));
+          bar.toggleClass("ga-point", r.start === r.end);
+          bar.style.left = part.offset + "%";
+          bar.style.width = part.width + "%";
+        } else {
+          const before = r.start < left;
+          const goto = button(
+            area,
+            "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \xB7 " + dateText(epoch, r.start),
+            before ? "arrow-left" : "arrow-right",
+            () => {
+              this.base = r.start;
+              this.draw();
+            }
+          );
+          goto.addClass("ga-offscreen");
+          if (!before) goto.style.marginLeft = "auto";
+        }
+        if (data.minute >= left && data.minute < left + span)
+          area.createDiv({ cls: "ga-now" }).style.left = (data.minute - left) / span * 100 + "%";
+      }
+    }
+  }
+};
+function sessionDialog(p) {
+  const d = new Dialog(p.app, "\u0418\u0442\u043E\u0433\u0438 \u0441\u0435\u0441\u0441\u0438\u0438");
+  const epoch = p.data.epoch, now = p.data.minute;
+  const name = d.input("\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435", "\u0421\u0435\u0441\u0441\u0438\u044F " + isoMinute(epoch, now).split("T")[0]);
+  const start = d.input("\u0421", isoMinute(epoch, Math.floor(now / 1440) * 1440));
+  const end = d.input("\u041F\u043E", isoMinute(epoch, now));
+  start.type = end.type = "datetime-local";
+  const scope = d.pick("\u041C\u0435\u0441\u0442\u043E", [
+    ["", "\u0412\u0441\u044F \u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F"],
+    ...p.data.maps.map((m) => [m.id, sceneLabel(p.data, m)])
+  ]);
+  const info = d.help("");
+  const extra = d.form.createEl("textarea", {
+    placeholder: "\u0414\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0435 \u043E\u0442\u043A\u0440\u044B\u0442\u044B\u0435 \u0432\u043E\u043F\u0440\u043E\u0441\u044B, \u043F\u043E \u043E\u0434\u043D\u043E\u043C\u0443 \u0432 \u0441\u0442\u0440\u043E\u043A\u0435"
+  });
+  function read() {
+    if (!end.value) throw Error("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043A\u043E\u043D\u0435\u0446 \u0441\u0435\u0441\u0441\u0438\u0438");
+    const range2 = interval(epoch, start.value, end.value);
+    const { rows, errors } = collect(p);
+    const result = rows.filter(
+      (r) => (!scope.value || r.map === scope.value) && inWindow(r, range2.start, range2.end)
+    );
+    info.setText(
+      "\u0417\u0430\u043F\u0438\u0441\u0435\u0439 \u0437\u0430 \u0438\u043D\u0442\u0435\u0440\u0432\u0430\u043B \xB7 " + result.length + " \xB7 \u0437\u0430\u0434\u0430\u043D\u0438\u0439 " + result.filter((r) => r.kind === "\u0417\u0430\u0434\u0430\u043D\u0438\u0435").length + (errors.length ? " \xB7 \u0441 \u043D\u0435\u0432\u0435\u0440\u043D\u043E\u0439 \u0434\u0430\u0442\u043E\u0439 \u043F\u0440\u043E\u043F\u0443\u0449\u0435\u043D\u043E " + errors.length : "")
+    );
+    return { range: range2, result };
+  }
+  function update() {
+    try {
+      read();
+    } catch {
+      info.setText("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0433\u0440\u0430\u043D\u0438\u0446\u044B \u0438\u043D\u0442\u0435\u0440\u0432\u0430\u043B\u0430");
+    }
+  }
+  start.onchange = end.onchange = scope.onchange = update;
+  update();
+  d.help(
+    "\u0421\u043E\u0431\u0435\u0440\u0443\u0442\u0441\u044F \u0434\u0430\u0442\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438 \u0434\u043E\u0441\u043A\u0438 \u0438 \u0437\u0430\u043F\u0438\u0441\u0438 \u043F\u043B\u0430\u043D\u0430. \u041E\u0442\u043A\u0440\u044B\u0442\u044B\u0435 \u0432\u043E\u043F\u0440\u043E\u0441\u044B \u0432\u043A\u043B\u044E\u0447\u0430\u044E\u0442 \u043D\u0435\u0437\u0430\u043A\u0440\u044B\u0442\u044B\u0435 \u0437\u0430\u0434\u0430\u0447\u0438. \u041D\u0435\u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u043D\u044B\u0435 \u043F\u043B\u0430\u043D\u044B \u0431\u0443\u0434\u0443\u0442 \u0432\u044B\u0434\u0435\u043B\u0435\u043D\u044B \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E."
+  );
+  d.submit("\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0438\u0442\u043E\u0433\u0438", async () => {
+    const title = name.value.trim();
+    if (!title) throw Error("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0441\u0435\u0441\u0441\u0438\u0438");
+    const { range: range2, result } = read();
+    const rows = [];
+    for (const r of result) {
+      rows.push({
+        ...r,
+        map: p.data.maps.find((m) => m.id === r.map)?.name ?? "",
+        path: r.file?.path,
+        body: r.file ? await p.app.vault.cachedRead(r.file) : void 0
+      });
+    }
+    const folder = "\u041A\u0430\u043C\u043F\u0430\u043D\u0438\u044F";
+    if (!p.app.vault.getAbstractFileByPath(folder)) await p.app.vault.createFolder(folder);
+    const path2 = await p.sheetPath(title, folder + "/\u0421\u0435\u0441\u0441\u0438\u0438");
+    const meta = (0, import_obsidian2.stringifyYaml)({ tags: ["gurps/session"], "gm-from": start.value, "gm-to": end.value });
+    const body = report(epoch, range2.start, range2.end, rows, extra.value);
+    const saved = await p.app.vault.create(
+      path2 + ".md",
+      "---\n" + meta.trimEnd() + "\n---\n\n# " + title + "\n\n" + body
+    );
+    const leaf = p.app.workspace.getLeaf("tab");
+    await leaf.openFile(saved, { state: { mode: "source" } });
+  });
+}
+
+// src/stops.ts
+function movingPieces(scene) {
+  const mobile = /* @__PURE__ */ new Map();
+  const waiting = [];
+  for (const [index, actor] of scene.actors.entries()) {
+    let wait2 = function(end) {
+      if (end > at) waiting.push({ name: actor.name, from: here, to: here, start: at, end, members: 1 });
+    };
+    var wait = wait2;
+    let here = actor.origin, at = 0;
+    for (const leg of actor.legs) {
+      wait2(leg.start);
+      if (leg.end > leg.start) {
+        const key = JSON.stringify([leg.group ?? index, leg.start, leg.end]);
+        const prior = mobile.get(key);
+        if (!prior) mobile.set(key, { ...leg, name: actor.name, members: 1 });
+        else {
+          prior.members++;
+          prior.name += ", " + actor.name;
+          for (const k of ["from", "to"]) {
+            const a = prior[k], b = leg[k];
+            prior[k] = { x: a.x + (b.x - a.x) / prior.members, y: a.y + (b.y - a.y) / prior.members };
+          }
+        }
+      }
+      at = leg.end;
+      here = leg.to;
+    }
+    wait2(Infinity);
+  }
+  return { moving: [...mobile.values()], waiting };
+}
+function sample(m, t) {
+  const f = (t - m.start) / (m.end - m.start);
+  return { x: m.from.x + (m.to.x - m.from.x) * f, y: m.from.y + (m.to.y - m.from.y) * f };
+}
+function meeting(a, b, map, threshold) {
+  const start = Math.max(a.start, b.start), end = Math.min(a.end, b.end);
+  if (end <= start || a.group && a.group === b.group) return;
+  const aspect = map.aspect ?? 1;
+  const a0 = sample(a, start), b0 = sample(b, start), a1 = sample(a, end), b1 = sample(b, end);
+  const x = a0.x - b0.x, y = (a0.y - b0.y) / aspect;
+  const dx = a1.x - b1.x - x, dy = (a1.y - b1.y) / aspect - y;
+  const norm2 = dx * dx + dy * dy;
+  if (norm2 < 1e-24) return;
+  const fraction = Math.min(1, -(x * dx + y * dy) / norm2);
+  if (fraction <= 1e-10 || Math.hypot(x + dx * fraction, y + dy * fraction) * map.widthKm * 1e3 > threshold + 1e-8)
+    return;
+  const at = start + (end - start) * fraction;
+  const first = sample(a, at), second = sample(b, at);
+  return {
+    at,
+    kind: "\u0412\u0441\u0442\u0440\u0435\u0447\u0430",
+    title: a.name + " \u2194 " + b.name,
+    map: map.id,
+    point: { x: (first.x + second.x) / 2, y: (first.y + second.y) / 2 }
+  };
+}
+function timelineStops(data, rows) {
+  const result = [];
+  if (data.pauseEvents === false) return result;
+  for (const r of rows) {
+    if (!r.file || r.status === "\u0413\u043E\u0442\u043E\u0432\u043E" || r.status === "\u041E\u0442\u043C\u0435\u043D\u0435\u043D\u043E") continue;
+    const common = { title: r.title, map: r.map, file: r.file.path };
+    if (r.kind === "\u0417\u0430\u0434\u0430\u043D\u0438\u0435") result.push({ ...common, kind: "\u0421\u0440\u043E\u043A \u0437\u0430\u0434\u0430\u043D\u0438\u044F", at: r.end });
+    else if (r.kind === "\u0421\u0446\u0435\u043D\u0430" || r.kind === "\u0421\u043E\u0431\u044B\u0442\u0438\u0435") result.push({ ...common, kind: r.kind, at: r.start });
+  }
+  for (const map of data.maps) {
+    const { moving, waiting } = movingPieces(map);
+    for (const [i, a] of moving.entries()) {
+      result.push({ at: a.end, kind: "\u041F\u0440\u0438\u0431\u044B\u0442\u0438\u0435", title: a.name, map: map.id, point: a.to });
+      const compare = (b) => {
+        const crossing = meeting(a, b, map, data.meetingMetres ?? 1);
+        if (crossing) result.push(crossing);
+      };
+      for (let j = i + 1; j < moving.length; j++) compare(moving[j]);
+      for (const stationary of waiting) compare(stationary);
+    }
+  }
+  return result.sort((a, b) => a.at - b.at);
+}
+function nextStops(stops, from, to) {
+  const direction = Math.sign(to - from);
+  const eps = 1e-8;
+  const inRange = (s) => direction * (s.at - from) > eps && direction * (to - s.at) >= -eps;
+  const first = direction > 0 ? stops.find(inRange) : [...stops].reverse().find(inRange);
+  return first ? stops.filter((s) => Math.abs(s.at - first.at) < eps) : [];
+}
+
+// src/time-ui.ts
+function stopsFor(p) {
+  return p.data.pauseEvents === false ? [] : timelineStops(p.data, collect(p).rows);
+}
+function timeOptions(p) {
+  const d = new Dialog(p.app, "\u041E\u0441\u0442\u0430\u043D\u043E\u0432\u043A\u0438 \u0432\u0440\u0435\u043C\u0435\u043D\u0438");
+  const active = d.pick(
+    "\u041F\u0440\u0438 \u043F\u0435\u0440\u0435\u043C\u043E\u0442\u043A\u0435",
+    [
+      ["yes", "\u041E\u0441\u0442\u0430\u043D\u0430\u0432\u043B\u0438\u0432\u0430\u0442\u044C\u0441\u044F \u043D\u0430 \u0441\u043E\u0431\u044B\u0442\u0438\u044F\u0445"],
+      ["no", "\u041F\u0435\u0440\u0435\u043C\u0430\u0442\u044B\u0432\u0430\u0442\u044C \u0431\u0435\u0437 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u043E\u043A"]
+    ],
+    p.data.pauseEvents === false ? "no" : "yes"
+  );
+  const distance2 = d.input("\u0420\u0430\u0441\u0441\u0442\u043E\u044F\u043D\u0438\u0435 \u0432\u0441\u0442\u0440\u0435\u0447\u0438, \u043C", String(p.data.meetingMetres ?? 1));
+  d.help(
+    "\u0427\u0430\u0441\u044B \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u044F\u0442\u0441\u044F \u043D\u0430 \u0441\u0440\u043E\u043A\u0435 \u0437\u0430\u0434\u0430\u043D\u0438\u044F, \u0441\u0446\u0435\u043D\u0435, \u0441\u043E\u0431\u044B\u0442\u0438\u0438, \u043F\u0440\u0438\u0431\u044B\u0442\u0438\u0438 \u0438\u043B\u0438 \u043F\u0440\u0438 \u043D\u0430\u0438\u0431\u043E\u043B\u044C\u0448\u0435\u043C \u0441\u0431\u043B\u0438\u0436\u0435\u043D\u0438\u0438 \u0433\u0440\u0443\u043F\u043F. \u0414\u043B\u044F \u0433\u0440\u0443\u043F\u043F\u044B \u0443\u0447\u0438\u0442\u044B\u0432\u0430\u0435\u0442\u0441\u044F \u0435\u0451 \u0446\u0435\u043D\u0442\u0440. \u0420\u0430\u0431\u043E\u0442\u0430\u0435\u0442 \u0432 \u043E\u0431\u0435 \u0441\u0442\u043E\u0440\u043E\u043D\u044B."
+  );
+  d.submit("\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C", () => {
+    p.data.meetingMetres = asNumber(distance2, 0, 1e7, false);
+    p.data.pauseEvents = active.value === "yes";
+    p.refresh();
+  });
+}
+function travelTo(p, to, apply, stops = stopsFor(p)) {
+  const hits = nextStops(stops, p.data.minute, to);
+  if (!hits.length) {
+    apply(to);
+    return;
+  }
+  const at = hits[0].at;
+  apply(at);
+  const d = new Dialog(p.app, "\u041E\u0441\u0442\u0430\u043D\u043E\u0432\u043A\u0430 \xB7 " + stamp(p.data, at));
+  for (const hit of hits) {
+    const row = d.form.createDiv({ cls: "ga-time-hit" });
+    const map = p.data.maps.find((m) => m.id === hit.map);
+    row.createEl("small", { text: hit.kind + (map ? " \xB7 " + sceneLabel(p.data, map) : "") });
+    row.createEl("strong", { text: hit.title });
+    const tools = row.createDiv({ cls: "ga-tabs" });
+    if (hit.file)
+      button(tools, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0441\u0446\u0435\u043D\u0443", "book-open", () => {
+        d.close();
+        void p.openNote(hit.file, "tab");
+      });
+    if (map)
+      button(tools, hit.file ? "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043A\u0430\u0440\u0442\u0443" : "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0441\u0446\u0435\u043D\u0443", "map", async () => {
+        d.close();
+        const view = await p.show();
+        view?.jumpToPlace({
+          map: map.id,
+          point: hit.point ?? { x: 0.5, y: 0.5 },
+          zoom: hit.point ? Math.max(1, Math.min(25e3, map.widthKm * 1e3 / 40)) : 1
+        });
+      });
+  }
+  const bar = d.form.createDiv({ cls: "ga-actions" });
+  button(bar, "\u041E\u0441\u0442\u0430\u0442\u044C\u0441\u044F", "pause", () => d.close());
+  if (Math.abs(to - at) > 1e-8) {
+    d.help("\u0426\u0435\u043B\u044C \u043F\u0435\u0440\u0435\u043C\u043E\u0442\u043A\u0438 \xB7 " + stamp(p.data, to));
+    button(bar, "\u041F\u0440\u043E\u0434\u043E\u043B\u0436\u0438\u0442\u044C", "fast-forward", () => {
+      d.close();
+      travelTo(p, to, apply, stops);
+    }).addClass("mod-cta");
+  }
+  d.open();
+}
+
 // src/place-ui.ts
+var import_obsidian3 = require("obsidian");
 function placeDialog(p, spot, caption) {
   const d = new Dialog(p.app, "\u0421\u0441\u044B\u043B\u043A\u0430 \u043D\u0430 \u043C\u0435\u0441\u0442\u043E");
   const title = d.input("\u041F\u043E\u0434\u043F\u0438\u0441\u044C", caption);
@@ -149,7 +1007,7 @@ function placeDialog(p, spot, caption) {
     const value = link();
     if (!note.value) {
       await navigator.clipboard.writeText(value);
-      new import_obsidian2.Notice("\u0421\u0441\u044B\u043B\u043A\u0430 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u0430");
+      new import_obsidian3.Notice("\u0421\u0441\u044B\u043B\u043A\u0430 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u0430");
       return;
     }
     const file = p.app.vault.getFileByPath(note.value);
@@ -158,7 +1016,7 @@ function placeDialog(p, spot, caption) {
       if (text.includes(value)) throw Error("\u042D\u0442\u0430 \u0441\u0441\u044B\u043B\u043A\u0430 \u0443\u0436\u0435 \u0435\u0441\u0442\u044C \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0435");
       return text + "\n\n" + value + "\n";
     });
-    new import_obsidian2.Notice("\u0421\u0441\u044B\u043B\u043A\u0430 \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u0430 \xB7 " + file.basename);
+    new import_obsidian3.Notice("\u0421\u0441\u044B\u043B\u043A\u0430 \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u0430 \xB7 " + file.basename);
   });
 }
 function registerPlaces(p) {
@@ -171,7 +1029,7 @@ function registerPlaces(p) {
       const view = await p.show();
       view?.jumpToPlace(place);
     } catch (e) {
-      new import_obsidian2.Notice(e instanceof Error ? e.message : String(e));
+      new import_obsidian3.Notice(e instanceof Error ? e.message : String(e));
     }
   }
   p.registerObsidianProtocolHandler(action, (params) => void navigate(params));
@@ -191,7 +1049,7 @@ function registerPlaces(p) {
     editorCallback: (editor) => {
       const spots = p.data.maps.flatMap((map) => map.pins.map((pin) => ({ map, pin })));
       if (!spots.length)
-        return void new import_obsidian2.Notice(
+        return void new import_obsidian3.Notice(
           "\u0414\u043B\u044F \u043F\u0440\u043E\u0438\u0437\u0432\u043E\u043B\u044C\u043D\u043E\u0439 \u0442\u043E\u0447\u043A\u0438 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0439\u0442\u0435 \u043F\u0440\u0430\u0432\u0443\u044E \u043A\u043D\u043E\u043F\u043A\u0443 \u043D\u0430 \u043A\u0430\u0440\u0442\u0435 \u2192 \xAB\u0421\u0441\u044B\u043B\u043A\u0430 \u043D\u0430 \u044D\u0442\u043E \u043C\u0435\u0441\u0442\u043E\xBB"
         );
       const d = new Dialog(p.app, "\u041C\u0435\u0441\u0442\u043E \u043D\u0430 \u043A\u0430\u0440\u0442\u0435");
@@ -217,115 +1075,7 @@ function registerPlaces(p) {
 }
 
 // src/encounter-ui.ts
-var import_obsidian3 = require("obsidian");
-
-// src/model.ts
-function localDate() {
-  const now = /* @__PURE__ */ new Date();
-  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())).toISOString().slice(0, 10);
-}
-function calendarDate(epoch, days) {
-  const date = /* @__PURE__ */ new Date(epoch + "T00:00:00Z");
-  if (!Number.isFinite(date.getTime()) || date.toISOString().split("T")[0] !== epoch)
-    throw Error("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0434\u0430\u0442\u0443");
-  date.setUTCDate(date.getUTCDate() + days);
-  if (!Number.isFinite(date.getTime())) throw Error("\u0414\u0430\u0442\u0430 \u0432\u044B\u0445\u043E\u0434\u0438\u0442 \u0437\u0430 \u043F\u0440\u0435\u0434\u0435\u043B\u044B \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044F");
-  return date.toISOString().split("T")[0];
-}
-function stamp(data, minute = data.minute, seconds = true) {
-  if (minute > 9e10) return clock(minute, seconds);
-  const date = calendarDate(data.epoch ?? localDate(), Math.floor(minute / 1440));
-  const display = date.replace(/^(\d+)-(\d\d)-(\d\d)$/, "$3.$2.$1");
-  return display + " \xB7 " + clock(minute, seconds).split(" \xB7 ")[1];
-}
-function clamp(n, min, max) {
-  return Math.max(min, Math.min(max, n));
-}
-function position(actor, minute) {
-  let point = actor.origin;
-  for (const leg of actor.legs) {
-    if (minute < leg.start) break;
-    if (minute < leg.end) {
-      const t = (minute - leg.start) / (leg.end - leg.start);
-      return { x: leg.from.x + (leg.to.x - leg.from.x) * t, y: leg.from.y + (leg.to.y - leg.from.y) * t };
-    }
-    point = leg.to;
-  }
-  return point;
-}
-function stopAt(actor, minute) {
-  const here = position(actor, minute);
-  actor.legs = actor.legs.filter((leg) => leg.start < minute);
-  const last = actor.legs.at(-1);
-  if (last && last.end > minute) {
-    last.to = here;
-    last.end = minute;
-  }
-}
-function plan(actors, destination, minute, widthKm, aspect) {
-  const starts = actors.map((actor) => position(actor, minute));
-  function displacement(axis) {
-    const values = starts.map((p) => p[axis]);
-    const center = values.reduce((sum2, v) => sum2 + v, 0) / values.length;
-    return clamp(destination[axis] - center, -Math.min(...values), 1 - Math.max(...values));
-  }
-  const dx = displacement("x");
-  const dy = displacement("y");
-  const km = Math.hypot(dx, dy / aspect) * widthKm;
-  return {
-    km,
-    apply(speed) {
-      if (!(km > 0 && speed > 0 && Number.isFinite(speed))) throw Error("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u0438 \u0440\u0430\u0441\u0441\u0442\u043E\u044F\u043D\u0438\u0435");
-      const end = minute + 60 * km / speed;
-      actors.forEach((actor, i) => {
-        stopAt(actor, minute);
-        const from = starts[i];
-        actor.legs.push({ start: minute, end, from, to: { x: from.x + dx, y: from.y + dy } });
-      });
-      return end;
-    }
-  };
-}
-function clock(minute, seconds = false) {
-  const ticks = Math.floor(minute * 60 + 1e-6);
-  const value = Math.floor(ticks / 60);
-  const digits = (n) => String(n).padStart(2, "0");
-  const time = digits(Math.floor(value / 60) % 24) + ":" + digits(value % 60);
-  return "\u0414\u0435\u043D\u044C " + (1 + Math.floor(value / 1440)) + " \xB7 " + time + (seconds ? ":" + digits(ticks % 60) : "");
-}
-function arrival(minute) {
-  return Math.ceil(minute * 60 - 1e-6) / 60;
-}
-function travelTime(minutes) {
-  const seconds = Math.max(1, Math.ceil(minutes * 60 - 1e-6));
-  const units = [
-    [Math.floor(seconds / 86400), "\u0434\u043D."],
-    [Math.floor(seconds / 3600) % 24, "\u0447"],
-    [Math.floor(seconds / 60) % 60, "\u043C\u0438\u043D"],
-    [seconds % 60, "\u0441"]
-  ];
-  return units.filter(([n]) => n).map((pair) => pair.join(" ")).join(" ");
-}
-function darkness(minute) {
-  return 0.54 * clamp(0.5 + 1.65 * Math.cos(minute * Math.PI / 720), 0, 1);
-}
-function check(total, target) {
-  if (total <= 4 || total === 5 && target >= 15 || total === 6 && target >= 16) return "\u041A\u0440\u0438\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0443\u0441\u043F\u0435\u0445";
-  if (total === 18 || total === 17 && target <= 15 || total >= target + 10) return "\u041A\u0440\u0438\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043F\u0440\u043E\u0432\u0430\u043B";
-  if (total >= 17 || total > target) return "\u041F\u0440\u043E\u0432\u0430\u043B";
-  return "\u0423\u0441\u043F\u0435\u0445";
-}
-function roll(count, modifier, target) {
-  if (!Number.isInteger(count) || count < 1 || count > 100 || !Number.isSafeInteger(modifier))
-    throw Error("\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043E\u0442 1 \u0434\u043E 100 \u043A\u0443\u0431\u0438\u043A\u043E\u0432 \u0438 \u0446\u0435\u043B\u0443\u044E \u043F\u043E\u043F\u0440\u0430\u0432\u043A\u0443");
-  const dice = Array.from({ length: count }, () => 1 + Math.floor(6 * Math.random()));
-  const sum2 = dice.reduce((a, b) => a + b, 0);
-  const sign2 = modifier ? (modifier > 0 ? "+" : "") + modifier : "";
-  const faces = "[" + dice.join(" \xB7 ") + "]";
-  if (target === void 0) return `${count}d6${sign2}  ${faces} = ${sum2 + modifier}`;
-  const level = target + modifier;
-  return `${faces} = ${sum2} \u043F\u0440\u043E\u0442\u0438\u0432 ${level} \xB7 ${check(sum2, level)}`;
-}
+var import_obsidian4 = require("obsidian");
 
 // src/folders.ts
 function layout(s, key) {
@@ -928,12 +1678,13 @@ function capture(map, actors, minute, aspect) {
   const pts = actors.map((a) => position(a, minute));
   const centre = (axis) => pts.reduce((a, v) => a + v[axis], 0) / pts.length;
   const cx = centre("x"), cy = centre("y"), w = map.widthKm * 1e3;
-  return actors.map(({ name, kind, portrait, file, sheetId, secret, instance }, i) => ({
+  return actors.map(({ name, kind, portrait, file, sheetId, size, secret, instance }, i) => ({
     name,
     kind,
     portrait,
     file,
     sheetId,
+    size,
     secret,
     delay: 0,
     offset: { x: (pts[i].x - cx) * w, y: (pts[i].y - cy) * w / aspect },
@@ -981,6 +1732,7 @@ async function buildWaves(pack, map, target, aspect, load, random = Math.random)
       kind: m.kind,
       file: m.file,
       portrait: m.portrait,
+      size: m.size,
       secret: m.secret,
       sheetId: m.sheetId,
       instance: state,
@@ -1162,7 +1914,7 @@ function guard(fn) {
   try {
     fn();
   } catch (e) {
-    new import_obsidian3.Notice(e instanceof Error ? e.message : String(e));
+    new import_obsidian4.Notice(e instanceof Error ? e.message : String(e));
   }
 }
 function field(parent, label2, value, set, type = "text") {
@@ -1250,7 +2002,7 @@ function editTable(p, done, source) {
   if (source)
     button(d.form, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0442\u0430\u0431\u043B\u0438\u0446\u0443", "trash-2", () => {
       if (p.data.tables?.some((t) => t.rows.some((r) => r.next === table.id)))
-        return void new import_obsidian3.Notice("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0443\u0431\u0435\u0440\u0438\u0442\u0435 \u0441\u0441\u044B\u043B\u043A\u0438 \u043D\u0430 \u0442\u0430\u0431\u043B\u0438\u0446\u0443 \u0438\u0437 \u0434\u0440\u0443\u0433\u0438\u0445 \u0442\u0430\u0431\u043B\u0438\u0446.");
+        return void new import_obsidian4.Notice("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0443\u0431\u0435\u0440\u0438\u0442\u0435 \u0441\u0441\u044B\u043B\u043A\u0438 \u043D\u0430 \u0442\u0430\u0431\u043B\u0438\u0446\u0443 \u0438\u0437 \u0434\u0440\u0443\u0433\u0438\u0445 \u0442\u0430\u0431\u043B\u0438\u0446.");
       confirmAction(p.app, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0442\u0430\u0431\u043B\u0438\u0446\u0443 \xAB" + source.name + "\xBB?", () => {
         p.data.tables = p.data.tables?.filter((t) => t.id !== table.id);
         p.save();
@@ -1308,7 +2060,7 @@ function packEditor(p, pack, done) {
     else all.push(pack);
     p.save();
     done?.();
-    new import_obsidian3.Notice("\u0421\u0442\u043E\u043B\u043A\u043D\u043E\u0432\u0435\u043D\u0438\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u043E \xB7 " + pack.name);
+    new import_obsidian4.Notice("\u0421\u0442\u043E\u043B\u043A\u043D\u043E\u0432\u0435\u043D\u0438\u0435 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u043E \xB7 " + pack.name);
   });
 }
 function deploy(p, map, pack, target, aspect, selectGroup) {
@@ -1400,7 +2152,7 @@ function journal(p, steps, terrain) {
     text: detail
   });
   p.save();
-  new import_obsidian3.Notice("\u0412\u0441\u0442\u0440\u0435\u0447\u0430 \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u0430 \u0432 \u0436\u0443\u0440\u043D\u0430\u043B");
+  new import_obsidian4.Notice("\u0412\u0441\u0442\u0440\u0435\u0447\u0430 \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u0430 \u0432 \u0436\u0443\u0440\u043D\u0430\u043B");
 }
 function encounters(p, tools = {}, start = "tables") {
   const d = new Dialog(p.app, "\u0412\u0441\u0442\u0440\u0435\u0447\u0438");
@@ -1455,7 +2207,7 @@ function encounters(p, tools = {}, start = "tables") {
         "trash-2",
         () => {
           if (p.data.tables?.some((t) => t.rows.some((r) => r.pack === pack.id)))
-            return void new import_obsidian3.Notice("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0443\u0431\u0435\u0440\u0438\u0442\u0435 \u0441\u0442\u043E\u043B\u043A\u043D\u043E\u0432\u0435\u043D\u0438\u0435 \u0438\u0437 \u0442\u0430\u0431\u043B\u0438\u0446 \u0432\u0441\u0442\u0440\u0435\u0447.");
+            return void new import_obsidian4.Notice("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0443\u0431\u0435\u0440\u0438\u0442\u0435 \u0441\u0442\u043E\u043B\u043A\u043D\u043E\u0432\u0435\u043D\u0438\u0435 \u0438\u0437 \u0442\u0430\u0431\u043B\u0438\u0446 \u0432\u0441\u0442\u0440\u0435\u0447.");
           confirmAction(p.app, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u0448\u0430\u0431\u043B\u043E\u043D \xAB" + pack.name + "\xBB? \u0416\u0435\u0442\u043E\u043D\u044B \u043D\u0430 \u043A\u0430\u0440\u0442\u0435 \u043E\u0441\u0442\u0430\u043D\u0443\u0442\u0441\u044F.", () => {
             p.data.packs = p.data.packs?.filter((a) => a !== pack);
             p.save();
@@ -1554,7 +2306,7 @@ function encounters(p, tools = {}, start = "tables") {
 }
 
 // src/audience.ts
-var import_obsidian4 = require("obsidian");
+var import_obsidian5 = require("obsidian");
 
 // src/geometry.ts
 function frame(w, h, aspect, camera) {
@@ -1568,7 +2320,7 @@ function metres(a, b, widthKm, aspect) {
   return Math.hypot(b.x - a.x, (b.y - a.y) / aspect) * widthKm * 1e3;
 }
 function tokenDiameter(pixels) {
-  return pixels < 8 ? 32 : Math.min(46, Math.max(18, Math.round(pixels * 0.86)));
+  return Math.max(16, pixels);
 }
 function scaleStep(pxPerMetre) {
   if (pxPerMetre >= 14) return 1;
@@ -1766,7 +2518,7 @@ function syncAudience(p, map, camera) {
     if (leaf.view instanceof Audience) leaf.view.draw(map, camera);
   }
 }
-var Audience = class extends import_obsidian4.ItemView {
+var Audience = class extends import_obsidian5.ItemView {
   constructor(leaf, p) {
     super(leaf);
     this.p = p;
@@ -1775,6 +2527,7 @@ var Audience = class extends import_obsidian4.ItemView {
   canvas;
   mask;
   image;
+  roofs = /* @__PURE__ */ new Map();
   key = "";
   camera = { x: 0.5, y: 0.5, zoom: 1 };
   observer;
@@ -1800,6 +2553,7 @@ var Audience = class extends import_obsidian4.ItemView {
   async onClose() {
     this.observer?.disconnect();
     if (this.image) this.image.onload = null;
+    this.roofs.clear();
   }
   draw(scene, camera) {
     if (!this.canvas) return;
@@ -1811,6 +2565,7 @@ var Audience = class extends import_obsidian4.ItemView {
     const key = map.id + "|" + map.image;
     if (this.key !== key) {
       this.key = key;
+      this.roofs.clear();
       this.camera = { x: 0.5, y: 0.5, zoom: 1 };
       const file = p.app.vault.getFileByPath(map.image);
       const img2 = this.image = root.ownerDocument.createElement("img");
@@ -1827,6 +2582,29 @@ var Audience = class extends import_obsidian4.ItemView {
     const mask = canvasContext(this.mask, w, h);
     fog(mask, f, patches, 1);
     ctx.drawImage(img, f.left, f.top, f.width, f.height);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(f.left, f.top, f.width, f.height);
+    ctx.clip();
+    for (const house of map.houses ?? []) {
+      if (!house.outside) continue;
+      let roof = this.roofs.get(house.outside);
+      if (!roof) {
+        const file = p.app.vault.getFileByPath(house.outside);
+        if (!file) continue;
+        roof = root.ownerDocument.createElement("img");
+        this.roofs.set(house.outside, roof);
+        roof.onload = () => {
+          if (this.roofs.get(house.outside) === roof) this.draw();
+        };
+        roof.src = p.app.vault.getResourcePath(file);
+      }
+      if (!roof.naturalWidth) continue;
+      const { x, y } = project(f, house.point);
+      const width = f.width * house.widthM / (map.widthKm * 1e3), height = width * roof.naturalHeight / roof.naturalWidth;
+      ctx.drawImage(roof, x - width / 2, y - height / 2, width, height);
+    }
+    ctx.restore();
     ctx.fillStyle = "rgba(4,9,25," + darkness(p.data.minute) + ")";
     ctx.fillRect(f.left, f.top, f.width, f.height);
     if (map.sight?.grid) grid(ctx, f, map);
@@ -1849,7 +2627,7 @@ var Audience = class extends import_obsidian4.ItemView {
       const at = position(actor, p.data.minute);
       if (actor.secret || !visible(at, patches)) continue;
       const { x, y } = project(f, at);
-      const radius = tokenDiameter(f.width / (map.widthKm * 1e3)) / 2;
+      const radius = tokenDiameter(f.width / (map.widthKm * 1e3)) * (actor.size ?? 1) / 2;
       ctx.beginPath();
       ctx.arc(x, y, radius, 0, 2 * Math.PI);
       ctx.fillStyle = "#14232d";
@@ -1858,15 +2636,19 @@ var Audience = class extends import_obsidian4.ItemView {
       ctx.lineWidth = 3;
       ctx.stroke();
       ctx.fillStyle = "white";
-      ctx.fillText(actor.name.slice(0, 1), x, y + 5);
+      ctx.save();
+      ctx.font = "600 " + Math.min(96, Math.max(11, radius)) + "px Segoe UI, sans-serif";
+      ctx.textBaseline = "middle";
+      ctx.fillText(actor.name.slice(0, 1), x, y);
+      ctx.restore();
       label2(actor.name, x, y + radius + 18);
     }
   }
 };
 
 // src/battle-ui.ts
-var import_obsidian5 = require("obsidian");
-var options = (names) => names.map((n) => [n, n]);
+var import_obsidian6 = require("obsidian");
+var options2 = (names) => names.map((n) => [n, n]);
 var sign = (n) => n > 0 ? "+" + n : String(n);
 function numberInput(el) {
   el.type = "number";
@@ -1876,8 +2658,8 @@ function numberInput(el) {
 function stances(p, map, a) {
   const d = new Dialog(p.app, a.name + " \xB7 \u043C\u0430\u043D\u0451\u0432\u0440 \u0438 \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F");
   const s = structuredClone(stance(a));
-  const move = d.pick("\u041C\u0430\u043D\u0451\u0432\u0440", options(maneuvers), s.maneuver);
-  const posture = d.pick("\u041F\u043E\u043B\u043E\u0436\u0435\u043D\u0438\u0435", options(postures), s.posture);
+  const move = d.pick("\u041C\u0430\u043D\u0451\u0432\u0440", options2(maneuvers), s.maneuver);
+  const posture = d.pick("\u041F\u043E\u043B\u043E\u0436\u0435\u043D\u0438\u0435", options2(postures), s.posture);
   const status = a.instance ? d.input("\u041F\u043E\u0441\u0442\u043E\u044F\u043D\u043D\u043E\u0435 \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u0435", a.instance.status) : null;
   const list = d.form.createDiv({ cls: "ga-effects-list" });
   function draw() {
@@ -1985,8 +2767,8 @@ function groupDialog(p, map, group) {
   );
   const actors = group.map((actor) => ({ actor, values: checks(actor) }));
   const keys = [...new Set(actors.flatMap((a) => [...a.values.keys()]))];
-  if (!keys.length) return void new import_obsidian5.Notice("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0437\u0430\u0434\u0430\u0439\u0442\u0435 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0436\u0435\u0442\u043E\u043D\u043E\u0432");
-  const skill = d.pick("\u0425\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A\u0430 \u0438\u043B\u0438 \u043D\u0430\u0432\u044B\u043A", options(keys), keys[0]);
+  if (!keys.length) return void new import_obsidian6.Notice("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0437\u0430\u0434\u0430\u0439\u0442\u0435 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0436\u0435\u0442\u043E\u043D\u043E\u0432");
+  const skill = d.pick("\u0425\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A\u0430 \u0438\u043B\u0438 \u043D\u0430\u0432\u044B\u043A", options2(keys), keys[0]);
   const mods = adjustmentsForm(d, map);
   const extra = numberInput(d.input("\u0420\u0430\u0437\u043E\u0432\u0430\u044F \u043F\u043E\u043F\u0440\u0430\u0432\u043A\u0430", "0"));
   const results = d.form.createDiv({ cls: "ga-group-results" });
@@ -2029,7 +2811,7 @@ function groupDialog(p, map, group) {
     try {
       if (d.form.reportValidity()) draw(true);
     } catch (e) {
-      new import_obsidian5.Notice(String(e));
+      new import_obsidian6.Notice(String(e));
     }
   };
   button(buttons, "\u0411\u0440\u043E\u0441\u0438\u0442\u044C 3d6", "dices", run).addClass("mod-cta");
@@ -2041,7 +2823,7 @@ function groupDialog(p, map, group) {
 }
 function strikeDialog(p, map, preferred) {
   const targets = order(map).filter((a) => a.instance);
-  if (!targets.length) return void new import_obsidian5.Notice("\u0414\u043B\u044F \u0440\u0430\u0441\u0447\u0451\u0442\u0430 \u0443\u0440\u043E\u043D\u0430 \u0437\u0430\u0434\u0430\u0439\u0442\u0435 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0445\u043E\u0442\u044F \u0431\u044B \u043E\u0434\u043D\u043E\u043C\u0443 \u0436\u0435\u0442\u043E\u043D\u0443");
+  if (!targets.length) return void new import_obsidian6.Notice("\u0414\u043B\u044F \u0440\u0430\u0441\u0447\u0451\u0442\u0430 \u0443\u0440\u043E\u043D\u0430 \u0437\u0430\u0434\u0430\u0439\u0442\u0435 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0445\u043E\u0442\u044F \u0431\u044B \u043E\u0434\u043D\u043E\u043C\u0443 \u0436\u0435\u0442\u043E\u043D\u0443");
   const attacker = map.actors.find((a) => a.id === turnOf(p.data, map).actor);
   const d = new Dialog(p.app, "\u041F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0435" + (attacker ? " \xB7 " + attacker.name : ""));
   d.form.addClass("ga-strike");
@@ -2051,7 +2833,7 @@ function strikeDialog(p, map, preferred) {
     (preferred?.instance ? preferred : targets.find((a) => a !== attacker) ?? targets[0]).id
   );
   const get = () => targets.find((a) => a.id === target.value);
-  const zone = d.pick("\u0417\u043E\u043D\u0430", options(areas), areas[0]);
+  const zone = d.pick("\u0417\u043E\u043D\u0430", options2(areas), areas[0]);
   const type = d.pick(
     "\u0422\u0438\u043F \u0443\u0440\u043E\u043D\u0430",
     Object.entries(damageTypes).map(([v, n]) => [v, n + " \xB7 " + v]),
@@ -2083,7 +2865,7 @@ function strikeDialog(p, map, preferred) {
       faces.setText(values.join(" + ") + " " + sign(modifier) + " = " + total);
       update();
     } catch (e) {
-      new import_obsidian5.Notice(String(e));
+      new import_obsidian6.Notice(String(e));
     }
   });
   const preview = d.form.createDiv({ cls: "ga-impact" });
@@ -2137,7 +2919,7 @@ function undo(p, map) {
     undoStrike(map);
     p.refresh();
   } catch (e) {
-    new import_obsidian5.Notice(String(e));
+    new import_obsidian6.Notice(String(e));
   }
 }
 function roundBar(p, map, root, focus) {
@@ -2172,7 +2954,7 @@ function roundBar(p, map, root, focus) {
 }
 
 // src/library.ts
-var import_obsidian6 = require("obsidian");
+var import_obsidian7 = require("obsidian");
 
 // src/mentor.ts
 var hosts = ["mentor.gurps.ru", "gurps.gmentor.ru", "gmentor.ru", "www.gmentor.ru"];
@@ -2582,7 +3364,7 @@ function browser(root, rows, category, add) {
                 b.disabled = true;
                 b.setText("\u2713");
               } catch (e) {
-                new import_obsidian6.Notice(String(e));
+                new import_obsidian7.Notice(String(e));
               }
             },
             true
@@ -2641,7 +3423,7 @@ function importCatalog(p, done) {
       skipped = result.skipped;
       label2 ||= input.name.replace(/\.[^.]*$/, "");
     } else if (type.value === "mentor") {
-      const response = await (0, import_obsidian6.requestUrl)({ url: mentorUrl(url.value.trim()).data });
+      const response = await (0, import_obsidian7.requestUrl)({ url: mentorUrl(url.value.trim()).data });
       const source = parseMentor(response.text).sheet;
       rows = snapshot(source);
       label2 ||= source.name;
@@ -2654,7 +3436,7 @@ function importCatalog(p, done) {
     const text = catalogText(rows);
     const path2 = await p.sheetPath(label2, "\u0411\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0430 GURPS");
     const saved = await p.app.vault.create(path2 + ".md", text);
-    new import_obsidian6.Notice("\u0421\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u043E \u0437\u0430\u043F\u0438\u0441\u0435\u0439 \xB7 " + rows.length + (skipped ? " \xB7 \u043F\u0440\u043E\u043F\u0443\u0449\u0435\u043D\u043E " + skipped : ""));
+    new import_obsidian7.Notice("\u0421\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u043E \u0437\u0430\u043F\u0438\u0441\u0435\u0439 \xB7 " + rows.length + (skipped ? " \xB7 \u043F\u0440\u043E\u043F\u0443\u0449\u0435\u043D\u043E " + skipped : ""));
     done(saved, rows);
   });
 }
@@ -2686,7 +3468,7 @@ function library(p, sheet, group, refresh) {
       if (file.path !== source.value) return;
       display(p.sheetId(file) ? snapshot(readSheet(text, file.basename).sheet) : parseCatalog(text));
     } catch (e) {
-      new import_obsidian6.Notice(String(e));
+      new import_obsidian7.Notice(String(e));
     }
   }
   source.onchange = load;
@@ -2718,567 +3500,140 @@ function registerLibrary(p) {
   });
 }
 
-// src/calendar.ts
-function isoMinute(epoch, minute) {
-  const day = Math.floor(minute / 1440);
-  const minutes = Math.floor(minute - day * 1440);
-  const two = (n) => String(n).padStart(2, "0");
-  return calendarDate(epoch, day) + "T" + two(Math.floor(minutes / 60)) + ":" + two(minutes % 60);
-}
-function asMinute(epoch, value) {
-  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ]([01]\d|2[0-3]):([0-5]\d)(?::00)?)?$/.exec(value);
-  if (!m) throw Error("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0434\u0430\u0442\u0443 \u0438 \u0432\u0440\u0435\u043C\u044F");
-  return (Date.parse(calendarDate(m[1], 0)) - Date.parse(epoch)) / 6e4 + Number(m[2] || 0) * 60 + Number(m[3] || 0);
-}
-function interval(epoch, start, end) {
-  const a = asMinute(epoch, start), b = end ? asMinute(epoch, end) : a;
-  if (b < a) throw Error("\u041E\u043A\u043E\u043D\u0447\u0430\u043D\u0438\u0435 \u0440\u0430\u043D\u044C\u0448\u0435 \u043D\u0430\u0447\u0430\u043B\u0430");
-  return { start: a, end: b };
-}
-function segment(start, end, left, span) {
-  if (end < left || start >= left + span || end === left && end !== start) return;
-  const x = Math.max(0, start - left);
-  return { offset: x / span * 100, width: (Math.min(end - left, span) - x) / span * 100 };
-}
-
-// src/session.ts
-function inWindow(r, from, to) {
-  return r.start < to + 1 && r.end >= from && r.status !== "\u041E\u0442\u043C\u0435\u043D\u0435\u043D\u043E";
-}
-function excerpt(body) {
-  const source = body.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
-  const paragraph = [];
-  let fence = "";
-  for (const raw of source.split(/\r?\n/)) {
-    const line = raw.trim();
-    if (fence) {
-      if (line === fence) fence = "";
-      continue;
-    }
-    const code = line.match(/^(`{3,}|~{3,})/);
-    if (code) {
-      fence = code[1];
-      continue;
-    }
-    if (/^#+\s+(вопросы|открытые вопросы|этапы|что выяснить)\s*$/i.test(line)) break;
-    if (!line || /^#|^[-*+]\s+|^\[.*\]\(obsidian:\/\//.test(line)) {
-      if (paragraph.length) break;
-      continue;
-    }
-    if (!line.endsWith("?")) paragraph.push(line);
-  }
-  return paragraph.join(" ");
-}
-function questions(text) {
-  const lines2 = text.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "").split(/\r?\n/);
-  const items = [];
-  let fence = "", block = false;
-  for (const line of lines2) {
-    const delimiter = line.trim().match(/^(`{3,}|~{3,})/);
-    if (fence) {
-      if (line.trim() === fence) fence = "";
-      continue;
-    }
-    if (delimiter) {
-      fence = delimiter[1];
-      continue;
-    }
-    if (/^#+ /.test(line)) {
-      block = /^#+\s+(открытые вопросы|вопросы|что выяснить)\s*$/i.test(line);
-      continue;
-    }
-    if (/^\s*[-*+]\s+\[[^ ]\]/.test(line)) continue;
-    const task = line.match(/^\s*[-*+]\s+\[ \]\s*(.*)/);
-    const clean3 = (task?.[1] ?? line.replace(/^\s*[-*+]\s+/, "")).trim();
-    if (clean3 && (task || block || clean3.endsWith("?"))) items.push(clean3);
-  }
-  return items;
-}
-function report(epoch, from, to, records, extra) {
-  const date = (n) => isoMinute(epoch, n).replace("T", " ");
-  const lines2 = ["_\u0418\u0433\u0440\u043E\u0432\u043E\u0435 \u0432\u0440\u0435\u043C\u044F \xB7 " + date(from) + " \u2014 " + date(to) + "_"];
-  const rows = records.filter((r) => inWindow(r, from, to)).sort((a, b) => a.start - b.start);
-  const journal2 = [], quests = [], planned = [];
-  const open = /* @__PURE__ */ new Set();
-  for (const r of rows) {
-    const source = r.path ? "[[" + r.path.replace(/\.md$/, "") + "|" + r.title.replace(/[\[\]|]/g, " ") + "]]" : r.title;
-    const location = [r.track, r.map].filter(Boolean).join(" / ");
-    const line = "- " + date(r.start) + " \xB7 " + source + (location ? " \xB7 " + location : "");
-    const links = r.links.filter((l) => !r.detail?.includes(l));
-    const detail = [r.detail?.trim() || excerpt(r.body ?? ""), links.join(" \xB7 ")].filter(Boolean).map((s) => "\n  " + s.replace(/\n/g, "\n  ")).join("");
-    if (r.kind === "\u0417\u0430\u0434\u0430\u043D\u0438\u0435") quests.push(line + " \xB7 " + r.status + detail);
-    else if (r.kind === "\u0412\u043E\u043F\u0440\u043E\u0441") {
-      if (r.status !== "\u0413\u043E\u0442\u043E\u0432\u043E") open.add(source);
-    } else if (r.status === "\u0412 \u043F\u043B\u0430\u043D\u0430\u0445") planned.push(line + detail);
-    else journal2.push(line + detail);
-    if (r.kind !== "\u0412\u043E\u043F\u0440\u043E\u0441" && r.status !== "\u0412 \u043F\u043B\u0430\u043D\u0430\u0445") {
-      for (const text of questions(r.body ?? r.detail ?? "")) open.add(text + " \u2014 " + source);
-    }
-  }
-  for (const v of extra.split(/\r?\n/)) if (v.trim()) open.add(v.trim());
-  function section(title, items) {
-    lines2.push("", "## " + title, "", ...items.length ? items : ["_\u041D\u0435\u0442 \u0437\u0430\u043F\u0438\u0441\u0435\u0439_"]);
-  }
-  section("\u0425\u0440\u043E\u043D\u0438\u043A\u0430", journal2);
-  section("\u0417\u0430\u0434\u0430\u043D\u0438\u044F", quests);
-  section(
-    "\u041E\u0442\u043A\u0440\u044B\u0442\u044B\u0435 \u0432\u043E\u043F\u0440\u043E\u0441\u044B",
-    [...open].map((v) => "- [ ] " + v)
-  );
-  if (planned.length) section("\u041F\u043B\u0430\u043D\u044B \u0431\u0435\u0437 \u043E\u0442\u043C\u0435\u0442\u043A\u0438 \u043E \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u0438", planned);
-  return lines2.join("\n") + "\n";
-}
-
-// src/planner.ts
-var import_obsidian7 = require("obsidian");
-var PLAN = "gurps-plan";
-var kinds = ["\u0421\u043E\u0431\u044B\u0442\u0438\u0435", "\u0417\u0430\u0434\u0430\u043D\u0438\u0435", "\u0421\u0446\u0435\u043D\u0430", "\u0423\u043B\u0438\u043A\u0430", "\u0417\u0430\u043C\u0435\u0442\u043A\u0430", "\u0412\u043E\u043F\u0440\u043E\u0441"];
-var states = ["\u0412 \u043F\u043B\u0430\u043D\u0430\u0445", "\u0412 \u043F\u0440\u043E\u0446\u0435\u0441\u0441\u0435", "\u0413\u043E\u0442\u043E\u0432\u043E", "\u041E\u0442\u043C\u0435\u043D\u0435\u043D\u043E"];
-var options2 = (a) => a.map((v) => [v, v]);
-function dateText(epoch, n) {
-  const [date, time] = isoMinute(epoch, n).split("T");
-  return date.split("-").reverse().join(".") + " " + time;
-}
-function collect(p) {
-  const rows = [], errors = [];
-  for (const file of p.app.vault.getMarkdownFiles()) {
-    const fm = p.app.metadataCache.getFileCache(file)?.frontmatter;
-    if (!fm?.["gm-kind"]) continue;
-    try {
-      rows.push({
-        file,
-        title: String(fm["gm-title"] || file.basename),
-        track: String(fm["gm-track"] || "\u041E\u0441\u043D\u043E\u0432\u043D\u0430\u044F \u043B\u0438\u043D\u0438\u044F"),
-        kind: String(fm["gm-kind"]),
-        status: String(fm["gm-status"] || states[0]),
-        map: String(fm["gm-map"] || ""),
-        links: [].concat(fm["gm-links"] ?? []).map(String),
-        ...interval(p.data.epoch, String(fm["gm-start"] ?? ""), String(fm["gm-end"] ?? ""))
-      });
-    } catch {
-      errors.push(file);
-    }
-  }
-  for (const c of p.data.cards ?? []) {
-    if (c.at === void 0) continue;
-    rows.push({
-      title: c.title,
-      track: "\u0416\u0443\u0440\u043D\u0430\u043B \u0434\u043E\u0441\u043A\u0438",
-      kind: kinds[0],
-      status: states[2],
-      map: c.map,
-      start: c.at,
-      end: c.at,
-      links: c.file ? ["[[" + c.file + "]]"] : [],
-      detail: c.text
-    });
-  }
-  rows.sort((a, b) => a.start - b.start || a.title.localeCompare(b.title));
-  return { rows, errors };
-}
-function planDialog(p, kind, existing, track = "", minute = p.data.minute) {
-  const d = new Dialog(p.app, existing ? "\u0418\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0437\u0430\u043F\u0438\u0441\u044C" : "\u041F\u043B\u0430\u043D \u043A\u0430\u043C\u043F\u0430\u043D\u0438\u0438 \xB7 " + kind);
-  d.modalEl.addClass("ga-plan-modal");
-  const epoch = p.data.epoch;
-  const title = d.input("\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435", existing?.title);
-  const type = d.pick("\u0412\u0438\u0434", options2(kinds), kind);
-  const status = d.pick("\u0421\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u0435", options2(states), existing?.status ?? states[0]);
-  const lane = d.input("\u0421\u044E\u0436\u0435\u0442\u043D\u0430\u044F \u043B\u0438\u043D\u0438\u044F", existing?.track || track || "\u041E\u0441\u043D\u043E\u0432\u043D\u0430\u044F \u043B\u0438\u043D\u0438\u044F");
-  const list = d.form.createEl("datalist", { attr: { id: crypto.randomUUID() } });
-  for (const name of new Set(collect(p).rows.map((r) => r.track))) list.createEl("option", { value: name });
-  lane.setAttribute("list", list.id);
-  const start = d.input("\u041D\u0430\u0447\u0430\u043B\u043E", isoMinute(epoch, existing?.start ?? minute));
-  const end = d.input(
-    "\u041A\u043E\u043D\u0435\u0446 \xB7 \u043D\u0435\u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u043E",
-    existing && existing.start !== existing.end ? isoMinute(epoch, existing.end) : ""
-  );
-  start.type = end.type = "datetime-local";
-  const map = d.pick(
-    "\u041A\u0430\u0440\u0442\u0430",
-    [["", "\u0411\u0435\u0437 \u043A\u0430\u0440\u0442\u044B"], ...p.data.maps.map((m) => [m.id, m.name])],
-    existing?.map ?? p.data.current
-  );
-  const spot = existing ? null : d.pick("\u041C\u0435\u0442\u043A\u0430 \u0434\u043B\u044F \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0430", [["", "\u0411\u0435\u0437 \u043C\u0435\u0442\u043A\u0438"]]);
-  const fillSpots = () => {
-    if (!spot) return;
-    spot.empty();
-    spot.createEl("option", { value: "", text: "\u0411\u0435\u0437 \u043C\u0435\u0442\u043A\u0438" });
-    const scene = p.data.maps.find((m) => m.id === map.value);
-    for (const pin of scene?.pins ?? []) spot.createEl("option", { value: pin.id, text: pin.name });
-    spot.parentElement.hidden = !scene?.pins.length;
-  };
-  map.onchange = fillSpots;
-  fillSpots();
-  const links = new Set(existing?.links ?? []);
-  const files = p.app.vault.getMarkdownFiles().filter((f) => f !== existing?.file).sort((a, b) => a.path.localeCompare(b.path));
-  const add = d.pick("\u0421\u0432\u044F\u0437\u0430\u0442\u044C \u0441 \u0437\u0430\u043C\u0435\u0442\u043A\u043E\u0439", [
-    ["", "\u0412\u044B\u0431\u0440\u0430\u0442\u044C \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0430, \u0437\u0430\u0434\u0430\u043D\u0438\u0435 \u0438\u043B\u0438 \u0437\u0430\u043C\u0435\u0442\u043A\u0443\u2026"],
-    ...files.map((f) => [f.path, f.path.slice(0, -3)])
-  ]);
-  const chips = d.form.createDiv({ cls: "ga-tabs" });
-  function draw() {
-    chips.empty();
-    for (const link of links)
-      button(chips, link, "x", () => {
-        links.delete(link);
-        draw();
-      });
-  }
-  draw();
-  add.onchange = () => {
-    if (add.value) links.add("[[" + add.value.slice(0, -3) + "]]");
-    add.value = "";
-    draw();
-  };
-  const body = existing ? null : d.form.createEl("textarea", { placeholder: "\u041E\u043F\u0438\u0441\u0430\u043D\u0438\u0435, \u0446\u0435\u043B\u0438, \u0443\u0441\u043B\u043E\u0432\u0438\u044F \u0438\u043B\u0438 \u043F\u043E\u0434\u0441\u043A\u0430\u0437\u043A\u0438 \u0434\u043B\u044F \u043C\u0430\u0441\u0442\u0435\u0440\u0430" });
-  if (existing) d.help("\u041E\u043F\u0438\u0441\u0430\u043D\u0438\u0435 \u0438 \u0437\u0430\u0434\u0430\u0447\u0438 \u0440\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u0443\u044E\u0442\u0441\u044F \u0432 \u0441\u0430\u043C\u043E\u0439 \u0437\u0430\u043C\u0435\u0442\u043A\u0435.");
-  d.submit(existing ? "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C" : "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0437\u0430\u043C\u0435\u0442\u043A\u0443", async () => {
-    const name = title.value.trim();
-    if (!name || !lane.value.trim()) throw Error("\u0417\u0430\u043F\u043E\u043B\u043D\u0438\u0442\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0438 \u0441\u044E\u0436\u0435\u0442\u043D\u0443\u044E \u043B\u0438\u043D\u0438\u044E");
-    interval(epoch, start.value, end.value);
-    const fields = {
-      "gm-title": name,
-      "gm-kind": type.value,
-      "gm-status": status.value,
-      "gm-track": lane.value.trim(),
-      "gm-start": start.value,
-      "gm-end": end.value,
-      "gm-map": map.value,
-      "gm-links": [...links]
-    };
-    if (existing?.file) {
-      await p.app.fileManager.processFrontMatter(existing.file, (fm) => Object.assign(fm, fields));
-    } else {
-      const path2 = await p.sheetPath(name, "\u041A\u0430\u043C\u043F\u0430\u043D\u0438\u044F");
-      const meta = (0, import_obsidian7.stringifyYaml)({ tags: ["gurps/campaign"], "gm-id": crypto.randomUUID(), ...fields });
-      const chosen = p.data.maps.find((m) => m.id === map.value)?.pins.find((pin) => pin.id === spot?.value);
-      const content = "---\n" + meta.trimEnd() + "\n---\n\n" + (chosen ? placeLink(p.app.vault.getName(), chosen.name, {
-        map: map.value,
-        pin: chosen.id,
-        point: chosen.point,
-        zoom: 4
-      }) + "\n\n" : "") + (body?.value.trim() || "") + (type.value === "\u0417\u0430\u0434\u0430\u043D\u0438\u0435" ? "\n\n## \u042D\u0442\u0430\u043F\u044B\n\n- [ ] " : "") + "\n";
-      await p.app.vault.create(path2 + ".md", content);
-    }
-    new import_obsidian7.Notice(existing ? "\u041F\u043B\u0430\u043D \u043E\u0431\u043D\u043E\u0432\u043B\u0451\u043D" : "\u0412 \u043F\u043B\u0430\u043D \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u043E \xB7 " + name);
-  });
-}
-async function showPlan(p) {
-  const ws = p.app.workspace;
-  let leaf = ws.getLeavesOfType(PLAN)[0];
-  if (!leaf) {
-    leaf = ws.getLeaf("tab");
-    await leaf.setViewState({ type: PLAN, active: true });
-  }
-  await ws.revealLeaf(leaf);
-}
-var Planner = class extends import_obsidian7.ItemView {
-  constructor(leaf, p) {
-    super(leaf);
-    this.p = p;
-  }
-  p;
-  lane = "";
-  filter = "";
-  query = "";
-  step = 1440;
-  base;
-  table;
-  getDisplayText() {
-    return "\u041F\u043B\u0430\u043D \u043A\u0430\u043C\u043F\u0430\u043D\u0438\u0438";
-  }
-  getViewType() {
-    return PLAN;
-  }
-  getIcon() {
-    return "gantt-chart";
-  }
-  async onOpen() {
-    this.contentEl.addClass("ga-plan");
-    this.registerEvent(this.app.metadataCache.on("resolved", () => this.render()));
-    this.registerEvent(
-      this.app.metadataCache.on("changed", (_file, _text, cache) => {
-        if (cache.frontmatter?.["gm-kind"]) this.render();
-      })
-    );
-    this.registerEvent(this.app.vault.on("delete", () => this.render()));
-    this.registerEvent(this.app.vault.on("rename", () => this.render()));
-    this.render();
-  }
-  render() {
-    const root = this.contentEl;
-    if (root.querySelector("input:focus")) {
-      this.draw();
-      return;
-    }
-    root.empty();
-    const header = root.createDiv({ cls: "ga-plan-head" });
-    header.createEl("h2", { text: this.getDisplayText() });
-    button(
-      header,
-      "\u0421\u043E\u0431\u044B\u0442\u0438\u0435",
-      "calendar-plus",
-      () => planDialog(this.p, kinds[0], void 0, this.lane, this.base ?? this.p.data.minute)
-    ).addClass("mod-cta");
-    button(
-      header,
-      "\u0417\u0430\u0434\u0430\u043D\u0438\u0435",
-      "list-plus",
-      () => planDialog(this.p, kinds[1], void 0, this.lane, this.base ?? this.p.data.minute)
-    );
-    button(
-      header,
-      "\u0417\u0430\u043C\u0435\u0442\u043A\u0430",
-      "notebook-pen",
-      () => planDialog(this.p, kinds[4], void 0, this.lane, this.base ?? this.p.data.minute)
-    );
-    button(header, "\u0418\u0442\u043E\u0433\u0438 \u0441\u0435\u0441\u0441\u0438\u0438", "notebook-text", () => sessionDialog(this.p));
-    const bar = root.createDiv({ cls: "ga-tabs" });
-    const { rows, errors } = collect(this.p);
-    const names = [...new Set(rows.map((r) => r.track))];
-    if (!names.includes(this.lane)) this.lane = "";
-    const lane = select(bar, [["", "\u0412\u0441\u0435 \u043B\u0438\u043D\u0438\u0438"], ...options2(names)], this.lane);
-    lane.onchange = () => {
-      this.lane = lane.value;
-      this.draw();
-    };
-    const status = select(bar, [["", "\u0412\u0441\u0435 \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F"], ...options2(states)], this.filter);
-    status.onchange = () => {
-      this.filter = status.value;
-      this.draw();
-    };
-    const search = bar.createEl("input", {
-      type: "search",
-      value: this.query,
-      placeholder: "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435, \u0432\u0438\u0434, \u0441\u0432\u044F\u0437\u044C\u2026"
-    });
-    search.oninput = () => {
-      this.query = search.value;
-      this.draw();
-    };
-    const scale = select(
-      bar,
-      [
-        ["60", "\u0427\u0430\u0441\u044B"],
-        ["1440", "\u0414\u043D\u0438"],
-        ["10080", "\u041D\u0435\u0434\u0435\u043B\u0438"]
-      ],
-      String(this.step)
-    );
-    scale.onchange = () => {
-      this.step = Number(scale.value);
-      this.draw();
-    };
-    for (const file of errors)
-      button(
-        root,
-        "\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0434\u0430\u0442\u044B \xB7 " + file.basename,
-        "triangle-alert",
-        () => void this.p.openNote(file.path)
-      );
-    this.table = root.createDiv({ cls: "ga-plan-body" });
-    this.draw();
-  }
-  draw() {
-    const root = this.table;
-    if (!root) return;
-    const data = this.p.data, epoch = data.epoch;
-    const center = this.base ?? data.minute;
-    const count = this.step === 60 ? 12 : 10;
-    const left = (Math.floor(center / this.step) - 1) * this.step, span = this.step * count;
-    const { rows } = collect(this.p);
-    const visible2 = rows.filter(
-      (r) => (!this.lane || r.track === this.lane) && (!this.filter || r.status === this.filter) && [r.title, r.track, r.kind, ...r.links].join(" ").toLowerCase().includes(this.query.trim().toLowerCase())
-    );
-    root.empty();
-    const nav = root.createDiv({ cls: "ga-plan-head" });
-    const shift = (by) => {
-      this.base = center + by;
-      this.draw();
-    };
-    button(nav, "\u041D\u0430\u0437\u0430\u0434", "chevron-left", () => shift(-span), true);
-    nav.createEl("strong", {
-      text: dateText(epoch, left).split(" ")[0] + " \u2014 " + dateText(epoch, left + span - 1).split(" ")[0]
-    });
-    button(nav, "\u0412\u043F\u0435\u0440\u0451\u0434", "chevron-right", () => shift(span), true);
-    button(nav, "\u0421\u0435\u0439\u0447\u0430\u0441 \xB7 " + stamp(data, data.minute, false), "clock", () => {
-      this.base = void 0;
-      this.draw();
-    });
-    const board = root.createDiv({ cls: "ga-gantt" });
-    board.style.setProperty("--ga-cols", String(count));
-    const line = (cls = "") => board.createDiv({ cls: "ga-plan-row " + cls });
-    const labels3 = line("ga-plan-labels");
-    labels3.createSpan({ text: "\u0417\u0430\u043F\u0438\u0441\u0438 \xB7 " + visible2.length });
-    const ticks = labels3.createDiv({ cls: "ga-plan-ticks" });
-    for (let i = 0; i < count; i++) {
-      const at = left + this.step * i;
-      const value = dateText(epoch, at);
-      const tick = button(
-        ticks,
-        this.step === 60 ? value.slice(-5) : value.slice(0, 5),
-        "",
-        () => planDialog(this.p, kinds[0], void 0, this.lane, at)
-      );
-      tick.title = "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0441\u043E\u0431\u044B\u0442\u0438\u0435 \xB7 " + value;
-      tick.toggleClass("is-now", data.minute >= at && data.minute < at + this.step);
-    }
-    if (!visible2.length)
-      root.createDiv({
-        cls: "ga-empty",
-        text: rows.length ? "\u041D\u0435\u0442 \u0437\u0430\u043F\u0438\u0441\u0435\u0439 \u043F\u043E \u0437\u0430\u0434\u0430\u043D\u043D\u044B\u043C \u0444\u0438\u043B\u044C\u0442\u0440\u0430\u043C" : "\u041D\u0430\u0436\u043C\u0438\u0442\u0435 \u043D\u0430 \u0434\u0430\u0442\u0443 \u0438\u043B\u0438 \u0441\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u0437\u0430\u0434\u0430\u043D\u0438\u0435. \u0414\u043B\u044F \u043F\u0430\u0440\u0430\u043B\u043B\u0435\u043B\u044C\u043D\u043E\u0433\u043E \u0441\u044E\u0436\u0435\u0442\u0430 \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u0434\u0440\u0443\u0433\u043E\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u043B\u0438\u043D\u0438\u0438."
-      });
-    for (const name of new Set(visible2.map((r) => r.track))) {
-      const section = line("ga-plan-track");
-      section.createEl("strong", { text: name });
-      const items = visible2.filter((r) => r.track === name);
-      section.createSpan({
-        text: items.filter((i) => i.status === states[2]).length + " \u0438\u0437 " + items.length + " \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u043E"
-      });
-      for (const r of items) {
-        const row = line();
-        const info = row.createDiv({ cls: "ga-task" });
-        const tools = info.createDiv({ cls: "ga-task-name" });
-        const open = () => r.file ? void this.p.openNote(r.file.path, "tab") : void this.p.board();
-        button(tools, r.title, r.kind === "\u0417\u0430\u0434\u0430\u043D\u0438\u0435" ? "list-checks" : "calendar", open);
-        if (r.file) button(tools, "\u0418\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0437\u0430\u043F\u0438\u0441\u044C", "pencil", () => planDialog(this.p, r.kind, r), true);
-        const scene = data.maps.find((m) => m.id === r.map);
-        if (scene)
-          button(
-            tools,
-            scene.name,
-            "map",
-            () => {
-              data.current = scene.id;
-              this.p.refresh();
-              void this.p.show();
-            },
-            true
-          );
-        button(
-          tools,
-          "\u041F\u0435\u0440\u0435\u0432\u0435\u0441\u0442\u0438 \u0447\u0430\u0441\u044B \u043A\u0430\u0440\u0442\u044B \u043D\u0430 \u043D\u0430\u0447\u0430\u043B\u043E",
-          "clock-arrow-up",
-          () => {
-            if (r.start < 0) return void new import_obsidian7.Notice("\u042D\u0442\u0430 \u0434\u0430\u0442\u0430 \u0440\u0430\u043D\u044C\u0448\u0435 \u043F\u0435\u0440\u0432\u043E\u0433\u043E \u0434\u043D\u044F \u043A\u0430\u043C\u043F\u0430\u043D\u0438\u0438");
-            this.base = void 0;
-            data.minute = r.start;
-            this.p.refresh();
-          },
-          true
-        );
-        const when = dateText(epoch, r.start) + (r.end !== r.start ? " \u2014 " + dateText(epoch, r.end) : "");
-        const meta = info.createEl("small", { text: r.kind + " \xB7 " + r.status + " \xB7 " + when });
-        meta.title = r.detail || when;
-        if (r.links.length) {
-          const links = info.createDiv({ cls: "ga-task-links" });
-          for (const l of r.links) {
-            const path2 = l.replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0];
-            button(
-              links,
-              path2.split("/").pop() || path2,
-              "",
-              () => void this.app.workspace.openLinkText(path2, r.file?.path ?? "", "tab")
-            );
-          }
-        }
-        const area = row.createDiv({ cls: "ga-plan-area" });
-        const part = segment(r.start, r.end, left, span);
-        if (part) {
-          const bar = button(area, r.title, "", () => r.file ? planDialog(this.p, r.kind, r) : open());
-          bar.title = r.title + " \xB7 " + when;
-          bar.addClass("ga-plan-bar", "ga-state-" + states.indexOf(r.status));
-          bar.toggleClass("ga-point", r.start === r.end);
-          bar.style.left = part.offset + "%";
-          bar.style.width = part.width + "%";
-        } else {
-          const before = r.start < left;
-          const goto = button(
-            area,
-            "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \xB7 " + dateText(epoch, r.start),
-            before ? "arrow-left" : "arrow-right",
-            () => {
-              this.base = r.start;
-              this.draw();
-            }
-          );
-          goto.addClass("ga-offscreen");
-          if (!before) goto.style.marginLeft = "auto";
-        }
-        if (data.minute >= left && data.minute < left + span)
-          area.createDiv({ cls: "ga-now" }).style.left = (data.minute - left) / span * 100 + "%";
-      }
-    }
-  }
-};
-function sessionDialog(p) {
-  const d = new Dialog(p.app, "\u0418\u0442\u043E\u0433\u0438 \u0441\u0435\u0441\u0441\u0438\u0438");
-  const epoch = p.data.epoch, now = p.data.minute;
-  const name = d.input("\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435", "\u0421\u0435\u0441\u0441\u0438\u044F " + isoMinute(epoch, now).split("T")[0]);
-  const start = d.input("\u0421", isoMinute(epoch, Math.floor(now / 1440) * 1440));
-  const end = d.input("\u041F\u043E", isoMinute(epoch, now));
-  start.type = end.type = "datetime-local";
-  const scope = d.pick("\u041C\u0435\u0441\u0442\u043E", [["", "\u0412\u0441\u044F \u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F"], ...p.data.maps.map((m) => [m.id, m.name])]);
-  const info = d.help("");
-  const extra = d.form.createEl("textarea", {
-    placeholder: "\u0414\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0435 \u043E\u0442\u043A\u0440\u044B\u0442\u044B\u0435 \u0432\u043E\u043F\u0440\u043E\u0441\u044B, \u043F\u043E \u043E\u0434\u043D\u043E\u043C\u0443 \u0432 \u0441\u0442\u0440\u043E\u043A\u0435"
-  });
-  function read() {
-    if (!end.value) throw Error("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043A\u043E\u043D\u0435\u0446 \u0441\u0435\u0441\u0441\u0438\u0438");
-    const range2 = interval(epoch, start.value, end.value);
-    const { rows, errors } = collect(p);
-    const result = rows.filter(
-      (r) => (!scope.value || r.map === scope.value) && inWindow(r, range2.start, range2.end)
-    );
-    info.setText(
-      "\u0417\u0430\u043F\u0438\u0441\u0435\u0439 \u0437\u0430 \u0438\u043D\u0442\u0435\u0440\u0432\u0430\u043B \xB7 " + result.length + " \xB7 \u0437\u0430\u0434\u0430\u043D\u0438\u0439 " + result.filter((r) => r.kind === "\u0417\u0430\u0434\u0430\u043D\u0438\u0435").length + (errors.length ? " \xB7 \u0441 \u043D\u0435\u0432\u0435\u0440\u043D\u043E\u0439 \u0434\u0430\u0442\u043E\u0439 \u043F\u0440\u043E\u043F\u0443\u0449\u0435\u043D\u043E " + errors.length : "")
-    );
-    return { range: range2, result };
-  }
-  function update() {
-    try {
-      read();
-    } catch {
-      info.setText("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0433\u0440\u0430\u043D\u0438\u0446\u044B \u0438\u043D\u0442\u0435\u0440\u0432\u0430\u043B\u0430");
-    }
-  }
-  start.onchange = end.onchange = scope.onchange = update;
-  update();
-  d.help(
-    "\u0421\u043E\u0431\u0435\u0440\u0443\u0442\u0441\u044F \u0434\u0430\u0442\u0438\u0440\u043E\u0432\u0430\u043D\u043D\u044B\u0435 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438 \u0434\u043E\u0441\u043A\u0438 \u0438 \u0437\u0430\u043F\u0438\u0441\u0438 \u043F\u043B\u0430\u043D\u0430. \u041E\u0442\u043A\u0440\u044B\u0442\u044B\u0435 \u0432\u043E\u043F\u0440\u043E\u0441\u044B \u0432\u043A\u043B\u044E\u0447\u0430\u044E\u0442 \u043D\u0435\u0437\u0430\u043A\u0440\u044B\u0442\u044B\u0435 \u0437\u0430\u0434\u0430\u0447\u0438. \u041D\u0435\u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u043D\u044B\u0435 \u043F\u043B\u0430\u043D\u044B \u0431\u0443\u0434\u0443\u0442 \u0432\u044B\u0434\u0435\u043B\u0435\u043D\u044B \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E."
-  );
-  d.submit("\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u0438\u0442\u043E\u0433\u0438", async () => {
-    const title = name.value.trim();
-    if (!title) throw Error("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0441\u0435\u0441\u0441\u0438\u0438");
-    const { range: range2, result } = read();
-    const rows = [];
-    for (const r of result) {
-      rows.push({
-        ...r,
-        map: p.data.maps.find((m) => m.id === r.map)?.name ?? "",
-        path: r.file?.path,
-        body: r.file ? await p.app.vault.cachedRead(r.file) : void 0
-      });
-    }
-    const folder = "\u041A\u0430\u043C\u043F\u0430\u043D\u0438\u044F";
-    if (!p.app.vault.getAbstractFileByPath(folder)) await p.app.vault.createFolder(folder);
-    const path2 = await p.sheetPath(title, folder + "/\u0421\u0435\u0441\u0441\u0438\u0438");
-    const meta = (0, import_obsidian7.stringifyYaml)({ tags: ["gurps/session"], "gm-from": start.value, "gm-to": end.value });
-    const body = report(epoch, range2.start, range2.end, rows, extra.value);
-    const saved = await p.app.vault.create(
-      path2 + ".md",
-      "---\n" + meta.trimEnd() + "\n---\n\n# " + title + "\n\n" + body
-    );
-    const leaf = p.app.workspace.getLeaf("tab");
-    await leaf.openFile(saved, { state: { mode: "source" } });
-  });
-}
-
 // src/main.ts
-var import_obsidian14 = require("obsidian");
+var import_obsidian15 = require("obsidian");
+
+// src/house-ui.ts
+var import_obsidian8 = require("obsidian");
+function imageField(p, d, label2, original = "") {
+  const image = d.pick(label2, [["", "\u0411\u0435\u0437 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F"], ...imageChoices(p.app)], original);
+  if (original && !image.value) image.createEl("option", { value: original, text: original }).selected = true;
+  const upload = d.form.createEl("input", {
+    type: "file",
+    attr: { accept: ".png,.svg,.jpg,.jpeg,.webp,.gif,.bmp,.avif", "aria-label": label2 }
+  });
+  upload.onchange = () => {
+    if (upload.files?.length) image.value = "";
+  };
+  image.onchange = () => {
+    upload.value = "";
+  };
+  return async () => {
+    const file = upload.files?.[0];
+    if (!file) return image.value;
+    if (!imageType.test(file.name)) throw Error("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u043A\u0430\u0440\u0442\u044B");
+    const vault = p.app.vault;
+    if (!vault.getAbstractFileByPath("\u041A\u0430\u0440\u0442\u044B")) await vault.createFolder("\u041A\u0430\u0440\u0442\u044B");
+    let path2 = "\u041A\u0430\u0440\u0442\u044B/" + file.name;
+    if (vault.getAbstractFileByPath(path2)) path2 = "\u041A\u0430\u0440\u0442\u044B/" + crypto.randomUUID().slice(0, 8) + "-" + file.name;
+    await vault.createBinary(path2, await file.arrayBuffer());
+    return path2;
+  };
+}
+function floorSource(p, d, map, label2 = "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043D\u043E\u0432\u044B\u0439 \u043F\u043B\u0430\u043D") {
+  const available = p.data.maps.filter((m) => m !== map && !houseOf(p.data, m) && !m.houses?.length);
+  if (!available.length) return;
+  const choices2 = available.map((m) => [m.id, m.name]);
+  const pick = d.pick("\u0412\u0437\u044F\u0442\u044C \u0433\u043E\u0442\u043E\u0432\u0443\u044E \u043A\u0430\u0440\u0442\u0443", [["", label2], ...choices2]);
+  const offset = d.form.children.length;
+  return {
+    selected: () => available.find((m) => m.id === pick.value),
+    bindFields() {
+      const fields = Array.from(d.form.children).slice(offset);
+      pick.onchange = () => fields.forEach((field4) => field4.toggleClass("ga-hidden-floor", !!pick.value));
+    }
+  };
+}
+function editHouse(p, map, point, existing) {
+  const d = new Dialog(p.app, existing ? "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0437\u0434\u0430\u043D\u0438\u0435" : "\u041D\u043E\u0432\u043E\u0435 \u0437\u0434\u0430\u043D\u0438\u0435");
+  d.modalEl.addClass("ga-house-dialog");
+  const name = d.input("\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435", existing?.name, "\u0420\u0430\u0442\u0443\u0448\u0430");
+  const width = d.input("\u0428\u0438\u0440\u0438\u043D\u0430 \u0437\u0434\u0430\u043D\u0438\u044F, \u043C", String(existing?.widthM ?? 12));
+  const zoom = d.input("\u0412\u0445\u043E\u0434 \u043F\u0440\u0438 \u043F\u0440\u0438\u0431\u043B\u0438\u0436\u0435\u043D\u0438\u0438 \xD7", String(existing?.zoom ?? 3));
+  const outside = imageField(p, d, "\u0412\u0438\u0434 \u0441\u043D\u0430\u0440\u0443\u0436\u0438 \xB7 \u043D\u0435\u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u043E", existing?.outside);
+  const floors = existing ? floorList(p.data, existing) : [];
+  const first = floors.length ? d.pick(
+    "\u042D\u0442\u0430\u0436 \u043F\u0440\u0438 \u0432\u0445\u043E\u0434\u0435",
+    floors.map((f) => [f.id, f.name]),
+    existing?.entry ?? floors[0].id
+  ) : null;
+  const source = !floors.length ? floorSource(p, d, map, "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043D\u043E\u0432\u044B\u0439 \u043F\u043B\u0430\u043D \u0438\u043B\u0438 \u0434\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u043F\u043E\u0437\u0436\u0435") : null;
+  const interior = !floors.length ? imageField(p, d, "\u041F\u043B\u0430\u043D \u043F\u0435\u0440\u0432\u043E\u0433\u043E \u044D\u0442\u0430\u0436\u0430 \xB7 \u043D\u0435\u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u043E") : null;
+  const floorName = interior ? d.input("\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u044D\u0442\u0430\u0436\u0430", "\u042D\u0442\u0430\u0436 1") : null;
+  source?.bindFields();
+  d.help(
+    "\u0411\u0435\u0437 \u0432\u043D\u0435\u0448\u043D\u0435\u0439 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438 \u043F\u043E\u044F\u0432\u0438\u0442\u0441\u044F \u0437\u043D\u0430\u0447\u043E\u043A \u0434\u043E\u043C\u0430. \u041F\u0440\u0438\u0431\u043B\u0438\u0436\u0430\u0439\u0442\u0435 \u043A\u0430\u0440\u0442\u0443 \u043D\u0430\u0434 \u0437\u0434\u0430\u043D\u0438\u0435\u043C \u0434\u043B\u044F \u0432\u0445\u043E\u0434\u0430. \u0423\u043A\u0430\u0436\u0438\u0442\u0435 0, \u0447\u0442\u043E\u0431\u044B \u0432\u0445\u043E\u0434\u0438\u0442\u044C \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u043E \u043A\u043B\u0438\u043A\u0443. \u0414\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435\u043B\u044C\u043D\u044B\u0435 \u044D\u0442\u0430\u0436\u0438 \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B \u0432\u043D\u0443\u0442\u0440\u0438."
+  );
+  if (existing)
+    button(d.form, "\u0423\u0431\u0440\u0430\u0442\u044C \u0437\u0434\u0430\u043D\u0438\u0435", "trash-2", () => {
+      confirmAction(p.app, "\u0423\u0431\u0440\u0430\u0442\u044C \u0437\u0434\u0430\u043D\u0438\u0435? \u041F\u043B\u0430\u043D\u044B \u0435\u0433\u043E \u044D\u0442\u0430\u0436\u0435\u0439 \u043E\u0441\u0442\u0430\u043D\u0443\u0442\u0441\u044F \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u043C\u0438 \u043A\u0430\u0440\u0442\u0430\u043C\u0438.", () => {
+        map.houses = map.houses?.filter((h) => h !== existing);
+        for (const m of floors) m.building = crypto.randomUUID();
+        d.close();
+        p.refresh();
+      });
+    });
+  d.submit(existing ? "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C" : "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0437\u0434\u0430\u043D\u0438\u0435", async () => {
+    if (!name.value.trim()) throw Error("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0434\u043E\u043C\u0430");
+    const widthM = asNumber(width, 0.1, 1e7, false), threshold = asNumber(zoom, 0, 25e3, false);
+    if (threshold > 0 && threshold < 1) throw Error("\u0414\u043B\u044F \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u043E\u0433\u043E \u0432\u0445\u043E\u0434\u0430 \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043C\u0430\u0441\u0448\u0442\u0430\u0431 \u043E\u0442 1");
+    const linked = source?.selected();
+    const image = linked ? "" : await interior?.();
+    const house = existing ?? {
+      id: crypto.randomUUID(),
+      point,
+      name: "",
+      outside: "",
+      zoom: 0,
+      widthM
+    };
+    Object.assign(house, { name: name.value.trim(), widthM, zoom: threshold, outside: await outside() });
+    if (!existing) (map.houses ??= []).push(house);
+    if (linked) {
+      linked.building = house.id;
+      house.entry = linked.id;
+    } else if (image) {
+      const id = crypto.randomUUID();
+      p.data.maps.push({
+        id,
+        name: floorName?.value.trim() || "\u042D\u0442\u0430\u0436 1",
+        building: house.id,
+        image,
+        widthKm: widthM / 1e3,
+        actors: [],
+        pins: []
+      });
+      house.entry = id;
+    } else if (first) house.entry = first.value;
+    p.refresh();
+  });
+}
+function transfer(p, source, target, actors, at, go) {
+  if (!actors.length) return void new import_obsidian8.Notice("\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u0436\u0435\u0442\u043E\u043D\u044B");
+  const d = new Dialog(p.app, "\u041F\u0435\u0440\u0435\u0439\u0442\u0438 \xB7 " + target.name);
+  d.help(actors.map((a) => a.name).join(", "));
+  d.help(
+    "\u0416\u0435\u0442\u043E\u043D\u044B \u043F\u0435\u0440\u0435\u0439\u0434\u0443\u0442 \u043D\u0430 \u0434\u0440\u0443\u0433\u0443\u044E \u043A\u0430\u0440\u0442\u0443 \u0441\u043E \u0441\u0432\u043E\u0438\u043C\u0438 HP, FP \u0438 \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F\u043C\u0438. \u0418\u0445 \u043F\u0440\u0435\u0436\u043D\u0438\u0435 \u043C\u0430\u0440\u0448\u0440\u0443\u0442\u044B \u0431\u0443\u0434\u0443\u0442 \u0441\u043D\u044F\u0442\u044B. \u041F\u0435\u0440\u0435\u043C\u043E\u0442\u043A\u0430 \u0432\u0440\u0435\u043C\u0435\u043D\u0438 \u043D\u0435 \u043E\u0442\u043C\u0435\u043D\u044F\u0435\u0442 \u043F\u0435\u0440\u0435\u0445\u043E\u0434 \u043C\u0435\u0436\u0434\u0443 \u043A\u0430\u0440\u0442\u0430\u043C\u0438."
+  );
+  d.submit("\u041F\u0435\u0440\u0435\u0432\u0435\u0441\u0442\u0438 \u0438 \u043E\u0442\u043A\u0440\u044B\u0442\u044C", () => {
+    if (actors.some((a) => !source.actors.includes(a))) throw Error("\u0421\u043E\u0441\u0442\u0430\u0432 \u0433\u0440\u0443\u043F\u043F\u044B \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0441\u044F");
+    const cols = Math.ceil(Math.sqrt(actors.length));
+    const dx = Math.min(1 / (target.widthKm * 1e3), 0.7 / cols), dy = Math.min(dx * (target.aspect ?? 1), 0.7 / cols);
+    const rows = Math.ceil(actors.length / cols);
+    const x = Math.max(0, Math.min(1 - dx * (cols - 1), at.x - (cols - 1) * dx / 2));
+    const y = Math.max(0, Math.min(1 - dy * (rows - 1), at.y - (rows - 1) * dy / 2));
+    source.actors = source.actors.filter((a) => !actors.includes(a));
+    actors.forEach((a, i) => {
+      a.origin = { x: x + i % cols * dx, y: y + Math.floor(i / cols) * dy };
+      a.legs = [];
+      target.actors.push(a);
+    });
+    go();
+  });
+}
 
 // src/tactics.ts
-var import_obsidian8 = require("obsidian");
+var import_obsidian9 = require("obsidian");
 var Tactics = class {
   constructor(p, redraw, selectActor) {
     this.p = p;
@@ -3399,11 +3754,11 @@ var Tactics = class {
     this.pick("hand");
   }
   finish() {
-    if (this.points.length < 3) return void new import_obsidian8.Notice("\u041E\u0442\u043C\u0435\u0442\u044C\u0442\u0435 \u0445\u043E\u0442\u044F \u0431\u044B \u0442\u0440\u0438 \u0442\u043E\u0447\u043A\u0438");
+    if (this.points.length < 3) return void new import_obsidian9.Notice("\u041E\u0442\u043C\u0435\u0442\u044C\u0442\u0435 \u0445\u043E\u0442\u044F \u0431\u044B \u0442\u0440\u0438 \u0442\u043E\u0447\u043A\u0438");
     this.commitMask(this.tool === "reveal", this.points);
   }
   audienceMenu(b) {
-    const menu = new import_obsidian8.Menu();
+    const menu = new import_obsidian9.Menu();
     const action2 = (title, icon2, fn) => menu.addItem((i) => i.setTitle(title).setIcon(icon2).onClick(fn));
     if (audience(this.p).length)
       action2("\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043E\u043A\u043D\u043E \u0438\u0433\u0440\u043E\u043A\u043E\u0432", "monitor-off", () => {
@@ -3415,7 +3770,7 @@ var Tactics = class {
         await showAudience(this.p);
         this.redraw();
         if (!this.scene?.sight?.mask?.length)
-          new import_obsidian8.Notice("\u041A\u0430\u0440\u0442\u0430 \u0437\u0430\u043A\u0440\u044B\u0442\u0430. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u043E\u0431\u043B\u0430\u0441\u0442\u044C \u0447\u0435\u0440\u0435\u0437 \u043C\u0435\u043D\u044E \xAB\u0418\u0433\u0440\u043E\u043A\u0438\xBB.");
+          new import_obsidian9.Notice("\u041A\u0430\u0440\u0442\u0430 \u0437\u0430\u043A\u0440\u044B\u0442\u0430. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u043E\u0431\u043B\u0430\u0441\u0442\u044C \u0447\u0435\u0440\u0435\u0437 \u043C\u0435\u043D\u044E \xAB\u0418\u0433\u0440\u043E\u043A\u0438\xBB.");
       });
     menu.addSeparator();
     action2("\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043E\u0431\u043B\u0430\u0441\u0442\u044C", "scan", () => this.pick("reveal"));
@@ -3690,7 +4045,49 @@ var Tactics = class {
 };
 
 // src/atlas.ts
-var import_obsidian11 = require("obsidian");
+var import_obsidian12 = require("obsidian");
+
+// src/colors.ts
+var palette = ["#e56565", "#ea904b", "#d8ac3f", "#7eaf55", "#2fb39b", "#5098e5", "#9877dc", "#da74a5"];
+function tint(element, value) {
+  if (!value || !/^#[0-9a-f]{6}$/i.test(value)) return;
+  element.addClass("ga-tinted");
+  element.style.setProperty("--folder-ink", value);
+}
+function colorPicker(dialog, current = "") {
+  const box = dialog.form.createDiv({ cls: "ga-palette" });
+  box.createEl("span", { text: "\u0426\u0432\u0435\u0442 \u043F\u0430\u043F\u043A\u0438" });
+  const swatches = box.createDiv();
+  const clear = button(swatches, "\u0411\u0435\u0437 \u0446\u0432\u0435\u0442\u0430", "ban", () => apply(""), true);
+  const chips = palette.map((color, i) => {
+    const chip = button(
+      swatches,
+      ["\u041A\u0440\u0430\u0441\u043D\u044B\u0439", "\u041E\u0440\u0430\u043D\u0436\u0435\u0432\u044B\u0439", "\u0417\u043E\u043B\u043E\u0442\u043E\u0439", "\u0417\u0435\u043B\u0451\u043D\u044B\u0439", "\u0411\u0438\u0440\u044E\u0437\u043E\u0432\u044B\u0439", "\u0421\u0438\u043D\u0438\u0439", "\u0424\u0438\u043E\u043B\u0435\u0442\u043E\u0432\u044B\u0439", "\u0420\u043E\u0437\u043E\u0432\u044B\u0439"][i],
+      "",
+      () => apply(color),
+      true
+    );
+    chip.style.setProperty("--swatch", color);
+    chip.addClass("ga-swatch");
+    return chip;
+  });
+  const custom = swatches.createEl("input", {
+    type: "color",
+    attr: { title: "\u0421\u0432\u043E\u0439 \u0446\u0432\u0435\u0442", "aria-label": "\u0421\u0432\u043E\u0439 \u0446\u0432\u0435\u0442" }
+  });
+  custom.value = current || palette[4];
+  custom.oninput = () => apply(custom.value);
+  custom.onchange = custom.oninput;
+  function apply(value) {
+    current = value;
+    clear.setAttribute("aria-pressed", String(!value));
+    chips.forEach((c, i) => c.setAttribute("aria-pressed", String(palette[i] === value)));
+    if (value) custom.value = value;
+    box.style.setProperty("--swatch", value || "transparent");
+  }
+  apply(current);
+  return () => current;
+}
 
 // src/folder-ui.ts
 function folderControls(app, s, key, head, commit, query = "") {
@@ -3706,6 +4103,7 @@ function folderControls(app, s, key, head, commit, query = "") {
     const d = new Dialog(app, folder ? "\u0418\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u043F\u0430\u043F\u043A\u0443" : "\u041D\u043E\u0432\u0430\u044F \u043F\u0430\u043F\u043A\u0430 \xB7 " + key);
     const name = d.input("\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435", folder?.name);
     const dest = d.pick("\u0420\u0430\u0441\u043F\u043E\u043B\u043E\u0436\u0435\u043D\u0438\u0435", choices2(folder?.id), parent);
+    const color = colorPicker(d, folder?.color);
     if (folder)
       button(
         d.form,
@@ -3720,6 +4118,7 @@ function folderControls(app, s, key, head, commit, query = "") {
       const id = putFolder(structuredClone(tree), name.value, dest.value, folder?.id);
       commit((t) => {
         putFolder(t, name.value, dest.value, id);
+        t.folders.find((f) => f.id === id).color = color() || void 0;
       });
     });
   }
@@ -3781,6 +4180,7 @@ function folderControls(app, s, key, head, commit, query = "") {
       for (const f of tree.folders.filter((v) => v.parent === id)) {
         const wrap = box.createDiv({ cls: "ga-folder" });
         const title = wrap.createDiv({ cls: "ga-folder-title" });
+        tint(title, f.color);
         target(title, f.id);
         const closed = f.closed && !query;
         const fold = button(
@@ -3804,7 +4204,7 @@ function folderControls(app, s, key, head, commit, query = "") {
         inner.hidden = !!closed;
         title.createSpan({ text: String(size) });
         button(title, "\u0412\u043B\u043E\u0436\u0435\u043D\u043D\u0430\u044F \u043F\u0430\u043F\u043A\u0430", "folder-plus", () => edit(f.id), true);
-        button(title, "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0438 \u0440\u0430\u0441\u043F\u043E\u043B\u043E\u0436\u0435\u043D\u0438\u0435", "ellipsis", () => edit(f.parent, f), true);
+        button(title, "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435, \u0446\u0432\u0435\u0442 \u0438 \u0440\u0430\u0441\u043F\u043E\u043B\u043E\u0436\u0435\u043D\u0438\u0435", "ellipsis", () => edit(f.parent, f), true);
       }
       for (const i of bins.get(id) ?? []) {
         const before = box.childElementCount;
@@ -3834,7 +4234,7 @@ function editorTree(app, sheet, key, parent, redraw) {
 }
 
 // src/editor.ts
-var import_obsidian9 = require("obsidian");
+var import_obsidian10 = require("obsidian");
 function field3(parent, label2, value, set, hint = "") {
   const box = parent.createEl("label");
   if (label2) box.createSpan({ text: label2 });
@@ -3971,7 +4371,7 @@ function effectsPanel(plugin, page, sheet, refresh) {
     );
   });
   button(page, "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u043C\u043E\u0434\u0438\u0444\u0438\u043A\u0430\u0442\u043E\u0440", "plus", () => {
-    if (!sources.length) return void new import_obsidian9.Notice("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0434\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u0447\u0435\u0440\u0442\u0443 \u0438\u043B\u0438 \u043F\u0440\u0435\u0434\u043C\u0435\u0442");
+    if (!sources.length) return void new import_obsidian10.Notice("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0434\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u0447\u0435\u0440\u0442\u0443 \u0438\u043B\u0438 \u043F\u0440\u0435\u0434\u043C\u0435\u0442");
     sheet.effects.push({ source: sources[0], target: "DX", amount: 1, perLevel: false });
     effectsPanel(plugin, page, sheet, refresh);
     refresh();
@@ -4028,10 +4428,10 @@ function entries(plugin, parent, items, sheet, attack, refresh) {
         "dices",
         () => {
           try {
-            const sample = instantiate(sheet);
-            plugin.dice(entry.name, +sample.rolls[index()].value);
+            const sample2 = instantiate(sheet);
+            plugin.dice(entry.name, +sample2.rolls[index()].value);
           } catch (e) {
-            new import_obsidian9.Notice(String(e));
+            new import_obsidian10.Notice(String(e));
           }
         },
         true
@@ -4250,16 +4650,16 @@ async function editSheet(plugin, file, initial = "\u041F\u0435\u0440\u0441\u043E
     const warnings = dialog.form.createDiv({ cls: "ga-warnings" });
     const preview = () => {
       try {
-        const sample = instantiate(sheet, () => 0);
+        const sample2 = instantiate(sheet, () => 0);
         const high = instantiate(sheet, () => 1 - Number.EPSILON);
-        const value = (k) => sample.stats[k] + (sample.stats[k] === high.stats[k] ? "" : "\u2013" + high.stats[k]);
+        const value = (k) => sample2.stats[k] + (sample2.stats[k] === high.stats[k] ? "" : "\u2013" + high.stats[k]);
         summary.setText(attributes.map((k) => k + " " + value(k)).join(" \xB7 "));
-        warnings.setText(sample.warnings.join("\n"));
+        warnings.setText(sample2.warnings.join("\n"));
         const all = groups.flatMap((g) => sheet.lists[g]);
         for (const el of pages2.querySelectorAll(".ga-level")) {
           const entry = sheet.lists[el.dataset.group][Number(el.dataset.index)];
           const index = all.indexOf(entry);
-          const lo = sample.rolls[index].value, hi = high.rolls[index].value;
+          const lo = sample2.rolls[index].value, hi = high.rolls[index].value;
           el.setText(lo === hi ? lo : lo + "\u2013" + hi);
         }
       } catch (e) {
@@ -4312,7 +4712,7 @@ async function editSheet(plugin, file, initial = "\u041F\u0435\u0440\u0441\u043E
           const cleaned = previous ? updated.replace("![[" + previous + "|200]]" + newline, "") : updated;
           return cleaned.replace(/^gurps-portrait:[^\n]*\n/m, "").replace(/^---\r?\n/, (start) => start + prop).replace(/^# [^\n]*\n(?:\r?\n)?/m, (title) => title + embed);
         });
-        new import_obsidian9.Notice("\u041B\u0438\u0441\u0442 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D");
+        new import_obsidian10.Notice("\u041B\u0438\u0441\u0442 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D");
       } else {
         const path2 = await plugin.sheetPath(sheet.name, location?.value);
         const saved = await vault.create(
@@ -4323,7 +4723,7 @@ async function editSheet(plugin, file, initial = "\u041F\u0435\u0440\u0441\u043E
       }
     });
   } catch (e) {
-    new import_obsidian9.Notice(String(e));
+    new import_obsidian10.Notice(String(e));
   }
 }
 function sheetPicker(plugin) {
@@ -4355,7 +4755,7 @@ function sheetPicker(plugin) {
 }
 
 // src/board.ts
-var import_obsidian10 = require("obsidian");
+var import_obsidian11 = require("obsidian");
 var BOARD = "gurps-gm-board";
 async function templateFor(plugin, path2) {
   if (!path2) return;
@@ -4415,7 +4815,7 @@ function instanceDialog(plugin, actor) {
     plugin.refresh();
   });
 }
-var Board = class extends import_obsidian10.ItemView {
+var Board = class extends import_obsidian11.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
@@ -4453,7 +4853,7 @@ var Board = class extends import_obsidian10.ItemView {
     text.value = existing?.text ?? "";
     const map = d.pick(
       "\u0413\u0434\u0435 \u043F\u043E\u043A\u0430\u0437\u0430\u0442\u044C",
-      [["", "\u0412\u0441\u044F \u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F"], ...data.maps.map((m) => [m.id, m.name])],
+      [["", "\u0412\u0441\u044F \u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F"], ...data.maps.map((m) => [m.id, sceneLabel(data, m)])],
       existing?.map ?? data.current
     );
     const file = d.pick(
@@ -4580,7 +4980,7 @@ var Board = class extends import_obsidian10.ItemView {
     if (map) {
       const maps = select(
         root,
-        data.maps.map((m) => [m.id, m.name]),
+        data.maps.map((m) => [m.id, sceneLabel(data, m)]),
         map.id
       );
       maps.onchange = () => {
@@ -4634,7 +5034,7 @@ var kinds2 = [
 var icons = { player: "user", npc: "contact", enemy: "skull" };
 var uid = () => crypto.randomUUID();
 var distance = (km) => km < 1 ? +(km * 1e3).toFixed(2) + " \u043C" : +km.toFixed(2) + " \u043A\u043C";
-var Atlas = class extends import_obsidian11.ItemView {
+var Atlas = class extends import_obsidian12.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
@@ -4677,8 +5077,11 @@ var Atlas = class extends import_obsidian11.ItemView {
   battle = false;
   undoMove;
   placing;
+  placingHouse;
   highlight;
   placementHint;
+  opening = "";
+  zoomLock = 0;
   getViewType() {
     return VIEW;
   }
@@ -4696,29 +5099,34 @@ var Atlas = class extends import_obsidian11.ItemView {
   }
   jumpToPlace(place) {
     const map = this.data.maps.find((m) => m.id === place.map);
-    if (!map) return void new import_obsidian11.Notice("\u041A\u0430\u0440\u0442\u0430 \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0435 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u0435\u0442");
+    if (!map) return void new import_obsidian12.Notice("\u041A\u0430\u0440\u0442\u0430 \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0435 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u0435\u0442");
     const point = map.pins.find((pin) => pin.id === place.pin)?.point ?? place.point;
     this.cameras.set(map.id, { ...point, zoom: place.zoom });
     this.highlight = point;
     this.visit(map.id);
   }
   choosePlacement(pack) {
-    if (!this.map) return void new import_obsidian11.Notice("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0441\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043A\u0430\u0440\u0442\u0443");
+    if (!this.map) return void new import_obsidian12.Notice("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0441\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043A\u0430\u0440\u0442\u0443");
+    this.stopPlacement();
     this.placing = pack;
+    this.showHint(pack.name);
+  }
+  showHint(name) {
     this.placementHint?.remove();
     const hint = this.placementHint = this.stage.createDiv({ cls: "ga-drop-hint" });
-    hint.createSpan({ text: pack.name + " \xB7 \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u043E\u0447\u043A\u0443 \u043D\u0430 \u043A\u0430\u0440\u0442\u0435" });
+    hint.createSpan({ text: name + " \xB7 \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u043E\u0447\u043A\u0443 \u043D\u0430 \u043A\u0430\u0440\u0442\u0435" });
     button(hint, "\u041E\u0442\u043C\u0435\u043D\u0430", "x", () => this.stopPlacement(), true);
     this.stage.addClass("ga-placing");
     this.stage.focus({ preventScroll: true });
   }
   stopPlacement() {
     this.placing = void 0;
+    this.placingHouse = void 0;
     this.placementHint?.remove();
     this.stage?.removeClass("ga-placing");
   }
   drop(pack, point) {
-    if (!this.map || !this.aspect) return void new import_obsidian11.Notice("\u0414\u043E\u0436\u0434\u0438\u0442\u0435\u0441\u044C \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0438 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F");
+    if (!this.map || !this.aspect) return void new import_obsidian12.Notice("\u0414\u043E\u0436\u0434\u0438\u0442\u0435\u0441\u044C \u0437\u0430\u0433\u0440\u0443\u0437\u043A\u0438 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F");
     deploy(
       this.plugin,
       this.map,
@@ -4740,7 +5148,7 @@ var Atlas = class extends import_obsidian11.ItemView {
     );
   }
   visit(id, push = true) {
-    if (!this.data.maps.some((m) => m.id === id)) return void new import_obsidian11.Notice("\u041A\u0430\u0440\u0442\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430");
+    if (!this.data.maps.some((m) => m.id === id)) return void new import_obsidian12.Notice("\u041A\u0430\u0440\u0442\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430");
     if (push && this.map && this.map.id !== id) this.back.push(this.map.id);
     this.data.current = id;
     this.selected.clear();
@@ -4762,26 +5170,23 @@ var Atlas = class extends import_obsidian11.ItemView {
       this.app,
       existing ? "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u043A\u0430\u0440\u0442\u0443" : floorOf ? "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u044D\u0442\u0430\u0436" : "\u041D\u043E\u0432\u0430\u044F \u043A\u0430\u0440\u0442\u0430"
     );
-    const name = dialog.input("\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435", existing?.name, "\u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440, \u0421\u0442\u0430\u0440\u0430\u044F \u043A\u0440\u0435\u043F\u043E\u0441\u0442\u044C");
-    const image = dialog.pick(
-      "\u0418\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u0438\u0437 \u0445\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0430",
-      [["", "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0444\u0430\u0439\u043B"], ...imageChoices(this.app)],
-      existing?.image
+    const source = floorOf && this.map ? floorSource(this.plugin, dialog, this.map) : void 0;
+    const owner = existing ? houseOf(this.data, existing) : void 0;
+    const name = dialog.input(
+      "\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435",
+      existing?.name ?? (floorOf ? "\u042D\u0442\u0430\u0436 " + (floorList(this.data, floorOf).length + 1) : ""),
+      "\u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440, \u0421\u0442\u0430\u0440\u0430\u044F \u043A\u0440\u0435\u043F\u043E\u0441\u0442\u044C"
     );
-    const upload = dialog.form.createEl("input", {
-      type: "file",
-      attr: { accept: ".png,.svg,.jpg,.jpeg,.webp,.gif,.bmp,.avif" }
-    });
-    upload.onchange = () => {
-      if (upload.files?.length) image.value = "";
-    };
-    image.onchange = () => {
-      upload.value = "";
-    };
-    const size = dialog.input("\u0428\u0438\u0440\u0438\u043D\u0430 \u0432\u0441\u0435\u0439 \u043A\u0430\u0440\u0442\u044B \u0432 \u043A\u043C", String(existing?.widthKm ?? floorOf?.widthKm ?? 100));
+    const getImage = imageField(this.plugin, dialog, "\u0418\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u0438\u0437 \u0445\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0430", existing?.image);
+    const metric = !!(floorOf || owner);
+    const size = dialog.input(
+      metric ? "\u0428\u0438\u0440\u0438\u043D\u0430 \u043F\u043B\u0430\u043D\u0430, \u043C" : "\u0428\u0438\u0440\u0438\u043D\u0430 \u0432\u0441\u0435\u0439 \u043A\u0430\u0440\u0442\u044B \u0432 \u043A\u043C",
+      String(existing ? existing.widthKm * (metric ? 1e3 : 1) : floorOf?.widthM ?? 100)
+    );
     dialog.help(
-      "\u0414\u043B\u044F \u043F\u043B\u0430\u043D\u0430 \u0448\u0438\u0440\u0438\u043D\u043E\u0439 50 \u043C \u0443\u043A\u0430\u0436\u0438\u0442\u0435 0,05. \u041C\u0430\u0441\u0448\u0442\u0430\u0431 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F \u043F\u0440\u0438 \u0441\u043E\u0437\u0434\u0430\u043D\u0438\u0438 \u043C\u0430\u0440\u0448\u0440\u0443\u0442\u043E\u0432. \u0424\u0430\u0439\u043B \u0441 \u0434\u0438\u0441\u043A\u0430 \u043A\u043E\u043F\u0438\u0440\u0443\u0435\u0442\u0441\u044F \u0432 \u043F\u0430\u043F\u043A\u0443 \xAB\u041A\u0430\u0440\u0442\u044B\xBB."
+      metric ? "\u0414\u043B\u044F \u043F\u043B\u0430\u043D\u0430 \u0448\u0438\u0440\u0438\u043D\u043E\u0439 50 \u043C \u0443\u043A\u0430\u0436\u0438\u0442\u0435 50." : "\u041C\u0430\u0441\u0448\u0442\u0430\u0431 \u0437\u0430\u0434\u0430\u0451\u0442 \u0440\u0430\u0437\u043C\u0435\u0440\u044B \u0433\u0435\u043A\u0441\u043E\u0432 \u0438 \u0440\u0430\u0441\u0441\u0442\u043E\u044F\u043D\u0438\u044F. \u0414\u043B\u044F \u043A\u0430\u0440\u0442\u044B \u0448\u0438\u0440\u0438\u043D\u043E\u0439 50 \u043C \u0443\u043A\u0430\u0436\u0438\u0442\u0435 0,05."
     );
+    source?.bindFields();
     if (existing)
       button(dialog.form, "\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u043A\u0430\u0440\u0442\u0443", "trash-2", () => {
         confirmAction(
@@ -4793,7 +5198,8 @@ var Atlas = class extends import_obsidian11.ItemView {
             for (const card of this.data.cards ?? []) if (card.map === existing.id) card.map = "";
             if (this.data.turns) delete this.data.turns[existing.id];
             this.back = this.back.filter((id) => id !== existing.id);
-            this.data.current = this.back.pop() ?? this.data.maps[0]?.id ?? "";
+            if (owner?.house.entry === existing.id) owner.house.entry = void 0;
+            this.data.current = owner?.parent.id ?? this.back.pop() ?? this.data.maps[0]?.id ?? "";
             this.selected.clear();
             dialog.close();
             this.changed();
@@ -4801,17 +5207,15 @@ var Atlas = class extends import_obsidian11.ItemView {
         );
       });
     dialog.submit(existing ? "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C" : "\u0421\u043E\u0437\u0434\u0430\u0442\u044C", async () => {
-      const widthKm = asNumber(size, 1e-6, 1e7, false);
-      let path2 = image.value;
-      const file = upload.files?.[0];
-      if (file) {
-        if (!imageType.test(file.name)) throw Error("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u043A\u0430\u0440\u0442\u044B");
-        const vault = this.app.vault;
-        if (!vault.getAbstractFileByPath("\u041A\u0430\u0440\u0442\u044B")) await vault.createFolder("\u041A\u0430\u0440\u0442\u044B");
-        path2 = "\u041A\u0430\u0440\u0442\u044B/" + file.name;
-        if (vault.getAbstractFileByPath(path2)) path2 = "\u041A\u0430\u0440\u0442\u044B/" + uid().slice(0, 8) + "-" + file.name;
-        await vault.createBinary(path2, await file.arrayBuffer());
+      const linked = source?.selected();
+      if (floorOf && linked) {
+        linked.building = floorOf.id;
+        floorOf.entry ??= linked.id;
+        this.visit(linked.id, this.map?.building !== floorOf.id);
+        return;
       }
+      const widthKm = asNumber(size, metric ? 0.1 : 1e-6, 1e7, false) / (metric ? 1e3 : 1);
+      const path2 = await getImage();
       if (!path2) throw Error("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u043A\u0430\u0440\u0442\u044B");
       const title = name.value.trim() || path2.split("/").pop().replace(/\.[^.]+$/, "");
       if (existing) {
@@ -4825,14 +5229,15 @@ var Atlas = class extends import_obsidian11.ItemView {
         name: title,
         image: path2,
         widthKm,
-        building: floorOf?.building ?? uid(),
+        building: floorOf?.id ?? uid(),
         actors: [],
         pins: []
       };
       if (pinAt && this.map)
         this.map.pins.push({ id: uid(), name: title, point: pinAt, map: map.id, file: "" });
       this.data.maps.push(map);
-      this.visit(map.id, !floorOf);
+      if (floorOf) floorOf.entry ??= map.id;
+      this.visit(map.id, !floorOf || this.map?.building !== floorOf.id);
     });
   }
   changed() {
@@ -4841,6 +5246,7 @@ var Atlas = class extends import_obsidian11.ItemView {
   }
   render() {
     this.observer?.disconnect();
+    this.opening = "";
     this.aspect = 0;
     this.stopPlacement();
     this.markers.clear();
@@ -4872,19 +5278,24 @@ var Atlas = class extends import_obsidian11.ItemView {
       goBack.disabled = !this.back.length;
       const maps = select(
         bar,
-        this.data.maps.map((m) => [m.id, m.name]),
+        this.data.maps.filter((m) => m === map || !houseOf(this.data, m)).map((m) => [m.id, sceneLabel(this.data, m)]),
         map.id
       );
       maps.title = "\u0412\u0441\u0435 \u043A\u0430\u0440\u0442\u044B";
       maps.onchange = () => this.visit(maps.value);
       if (!this.battle) button(bar, "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043A\u0430\u0440\u0442\u0443", "plus", () => this.editMap(), true);
       button(bar, "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u043A\u0430\u0440\u0442\u0443", "settings-2", () => this.editMap(map), true);
-      if (!this.battle) button(bar, "\u042D\u0442\u0430\u0436", "layers", () => this.editMap(void 0, map));
+      if (!this.battle)
+        button(bar, "\u0417\u0434\u0430\u043D\u0438\u0435", "house-plus", () => {
+          this.stopPlacement();
+          this.placingHouse = "new";
+          this.showHint("\u041D\u043E\u0432\u043E\u0435 \u0437\u0434\u0430\u043D\u0438\u0435");
+        });
     }
     button(bar, "\u0414\u043E\u0441\u043A\u0430 \u043C\u0430\u0441\u0442\u0435\u0440\u0430", "panels-top-left", () => void this.plugin.board(), this.battle);
     if (!this.battle) {
       const sheets = button(bar, "\u041B\u0438\u0441\u0442\u044B", "book-user", () => {
-        const menu = new import_obsidian11.Menu();
+        const menu = new import_obsidian12.Menu();
         menu.addItem(
           (i) => i.setTitle("\u0420\u0435\u0434\u0430\u043A\u0442\u043E\u0440 \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0435\u0439").setIcon("pencil").onClick(() => sheetPicker(this.plugin))
         );
@@ -4906,7 +5317,7 @@ var Atlas = class extends import_obsidian11.ItemView {
     button(bar, "\u041A\u0443\u0431\u0438\u043A\u0438", "dices", () => this.plugin.dice()).addClass("mod-cta");
     if (!map) {
       const intro = root.createDiv({ cls: "ga-intro" });
-      (0, import_obsidian11.setIcon)(intro.createDiv(), "map");
+      (0, import_obsidian12.setIcon)(intro.createDiv(), "map");
       intro.createEl("h2", { text: "\u0410\u0442\u043B\u0430\u0441 \u043A\u0430\u043C\u043F\u0430\u043D\u0438\u0438" });
       intro.createEl("p", {
         text: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u043C\u0438\u0440\u0430, \u0433\u043E\u0440\u043E\u0434\u0430 \u0438\u043B\u0438 \u0437\u0434\u0430\u043D\u0438\u044F \u0438 \u0437\u0430\u0434\u0430\u0439\u0442\u0435 \u0435\u0433\u043E \u0448\u0438\u0440\u0438\u043D\u0443. \u041A\u0430\u0440\u0442\u044B \u043C\u043E\u0436\u043D\u043E \u0441\u0432\u044F\u0437\u0430\u0442\u044C \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0430\u043C\u0438."
@@ -4939,17 +5350,21 @@ var Atlas = class extends import_obsidian11.ItemView {
     stage.addEventListener(
       "pointerdown",
       (ev) => {
-        if (!this.placing || ev.button !== 0 || ev.target.closest("button,.ga-instruments,.ga-guide,.ga-drop-hint"))
+        if (!this.placing && !this.placingHouse || ev.button !== 0 || ev.target.closest("button,.ga-instruments,.ga-guide,.ga-drop-hint"))
           return;
         ev.preventDefault();
         ev.stopImmediatePropagation();
         const rect = stage.getBoundingClientRect();
         const pt = this.point(ev.clientX - rect.left, ev.clientY - rect.top);
         if (!this.aspect || pt.x < 0 || pt.y < 0 || pt.x > 1 || pt.y > 1)
-          return void new import_obsidian11.Notice("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u043E\u0447\u043A\u0443 \u0432\u043D\u0443\u0442\u0440\u0438 \u043A\u0430\u0440\u0442\u044B");
-        const pack = this.placing;
+          return void new import_obsidian12.Notice("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0442\u043E\u0447\u043A\u0443 \u0432\u043D\u0443\u0442\u0440\u0438 \u043A\u0430\u0440\u0442\u044B");
+        const pack = this.placing, house = this.placingHouse;
         this.stopPlacement();
-        this.drop(pack, pt);
+        if (house === "new") editHouse(this.plugin, map, pt);
+        else if (house) {
+          house.point = pt;
+          this.changed();
+        } else if (pack) this.drop(pack, pt);
       },
       true
     );
@@ -4959,13 +5374,20 @@ var Atlas = class extends import_obsidian11.ItemView {
     button(tools, "\u041E\u0442\u0434\u0430\u043B\u0438\u0442\u044C", "minus", () => this.zoom(1 / 1.5), true);
     button(tools, "\u0412\u0441\u044F \u043A\u0430\u0440\u0442\u0430", "maximize", () => this.reset(), true);
     this.undoMove = button(tools, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u043F\u0435\u0440\u0435\u0442\u0430\u0441\u043A\u0438\u0432\u0430\u043D\u0438\u0435", "undo-2", () => this.tactics.undo(), true);
-    const floors = this.data.maps.filter((m) => m.building === map.building);
-    if (floors.length > 1) {
+    const owner = houseOf(this.data, map);
+    if (owner) {
+      const { house, parent } = owner;
       const list = stage.createDiv({ cls: "ga-floors" });
-      for (const m of floors) {
-        const b = button(list, m.name, "layers", () => this.visit(m.id, false));
+      list.createEl("strong", { text: house.name });
+      button(list, "\u0412\u044B\u0439\u0442\u0438", "door-open", () => this.leave(parent, house));
+      for (const m of floorList(this.data, house)) {
+        const b = button(list, m.name, "layers", () => {
+          if (m !== map) this.visit(m.id, false);
+        });
         if (m === map) b.addClass("mod-cta");
       }
+      button(list, "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u044D\u0442\u0430\u0436", "plus", () => this.editMap(void 0, house));
+      button(list, "\u041F\u0435\u0440\u0435\u0432\u0435\u0441\u0442\u0438 \u0436\u0435\u0442\u043E\u043D\u044B", "footprints", () => this.changeFloor(map, parent, house));
     }
     this.status = root.createDiv({ cls: "ga-status" });
     if (this.battle) roundBar(this.plugin, map, root, (a) => this.focusActor(a));
@@ -4975,6 +5397,7 @@ var Atlas = class extends import_obsidian11.ItemView {
       if (stage !== this.stage || !stage.isConnected) return;
       loading.remove();
       this.aspect = image.naturalWidth / image.naturalHeight;
+      map.aspect = this.aspect;
       this.observer = new ResizeObserver(() => this.layout());
       this.observer.observe(stage);
       this.layout();
@@ -5101,6 +5524,7 @@ var Atlas = class extends import_obsidian11.ItemView {
     this.top = h / 2 - camera.y * this.width / this.aspect;
     const size = tokenDiameter(this.width / (this.map.widthKm * 1e3));
     this.layer.style.setProperty("--piece", size + "px");
+    this.layer.style.setProperty("--metre", this.width / (this.map.widthKm * 1e3) + "px");
     this.layer.toggleClass("ga-mini-tokens", size < 24);
     this.layer.style.width = this.width + "px";
     this.layer.style.height = this.width / this.aspect + "px";
@@ -5119,7 +5543,21 @@ var Atlas = class extends import_obsidian11.ItemView {
       0.3,
       Math.max(300, Math.min(25e3, 16e6 / this.fit))
     );
+    const map = this.map;
+    const owner = houseOf(this.data, map);
+    if (factor < 1 && owner && zoom < 0.78 && this.tactics.tool === "hand" && !this.placing && !this.placingHouse) {
+      this.leave(owner.parent, owner.house);
+      return;
+    }
     const width = this.fit * zoom;
+    if (factor > 1 && this.tactics.tool === "hand" && !this.placing && !this.placingHouse) {
+      const floor = approach(this.data, map, anchor, this.aspect, width, zoom);
+      if (floor) {
+        this.enter(floor);
+        return;
+      }
+    }
+    this.opening = "";
     this.cameras.set(this.map.id, {
       x: clamp(anchor.x + (this.stage.clientWidth / 2 - x) / width, 0, 1),
       y: clamp(anchor.y + (this.stage.clientHeight / 2 - y) * this.aspect / width, 0, 1),
@@ -5136,6 +5574,7 @@ var Atlas = class extends import_obsidian11.ItemView {
     const onControl = (e) => e.target.closest("button,.ga-tools,.ga-floors,.ga-guide,.ga-instruments");
     stage.onwheel = (e) => {
       e.preventDefault();
+      if (performance.now() < this.zoomLock || e.target.closest(".ga-floors")) return;
       const p = coords(e);
       this.zoom(Math.exp(-clamp(e.deltaY, -240, 240) * 2e-3), p.x, p.y);
     };
@@ -5189,8 +5628,11 @@ var Atlas = class extends import_obsidian11.ItemView {
       if (onControl(e)) return;
       const p = coords(e), target = this.point(p.x, p.y);
       if (target.x < 0 || target.y < 0 || target.x > 1 || target.y > 1) return;
-      const menu = new import_obsidian11.Menu();
+      const menu = new import_obsidian12.Menu();
       const group = map.actors.filter((a) => this.selected.has(a.id));
+      menu.addItem(
+        (i) => i.setTitle("\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0437\u0434\u0430\u043D\u0438\u0435").setIcon("house-plus").onClick(() => editHouse(this.plugin, map, target))
+      );
       if (group.length) {
         menu.addItem(
           (i) => i.setTitle("\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0441\u0442\u043E\u043B\u043A\u043D\u043E\u0432\u0435\u043D\u0438\u0435").setIcon("save").onClick(() => savePack(this.plugin, map, group, this.aspect))
@@ -5248,6 +5690,16 @@ var Atlas = class extends import_obsidian11.ItemView {
       [["", "\u0418\u0437 \u043B\u0438\u0441\u0442\u0430 \u0438\u043B\u0438 \u0437\u043D\u0430\u0447\u043E\u043A \u0442\u0438\u043F\u0430"], ...imageChoices(this.app)],
       actor?.portrait
     );
+    const size = dialog.pick(
+      "\u0414\u0438\u0430\u043C\u0435\u0442\u0440 \u0436\u0435\u0442\u043E\u043D\u0430",
+      [
+        ["1", "1 \u0433\u0435\u043A\u0441 \xB7 1 \u043C"],
+        ["1.25", "1,25 \u0433\u0435\u043A\u0441\u0430"],
+        ["1.5", "1,5 \u0433\u0435\u043A\u0441\u0430"],
+        ["2", "2 \u0433\u0435\u043A\u0441\u0430"]
+      ],
+      String(actor?.size ?? 1)
+    );
     const hidden = dialog.pick(
       "\u0412 \u043E\u043A\u043D\u0435 \u0438\u0433\u0440\u043E\u043A\u043E\u0432",
       [
@@ -5270,6 +5722,7 @@ var Atlas = class extends import_obsidian11.ItemView {
         kind: kind.value,
         file: file.value,
         portrait: portrait.value,
+        size: Number(size.value),
         secret: hidden.value === "yes",
         sheetId: note ? this.plugin.sheetId(note) : ""
       };
@@ -5282,8 +5735,9 @@ var Atlas = class extends import_obsidian11.ItemView {
       } else {
         const n = count ? asNumber(count, 1, 100) : 1;
         const columns = Math.ceil(Math.sqrt(n));
-        const dx = Math.min(64 / this.width, 0.85 / columns);
-        const dy = Math.min(78 * this.aspect / this.width, 0.85 / columns);
+        const spacing = Math.max(24, tokenDiameter(this.width / (map.widthKm * 1e3)) * +size.value);
+        const dx = Math.min(spacing / this.width, 0.85 / columns);
+        const dy = Math.min(spacing * this.aspect / this.width, 0.85 / columns);
         const x = Math.min(origin.x, 1 - (columns - 1) * dx);
         const y = Math.min(origin.y, 1 - (Math.ceil(n / columns) - 1) * dy);
         const created = [];
@@ -5349,7 +5803,7 @@ var Atlas = class extends import_obsidian11.ItemView {
   move(group, destination) {
     const now = this.data.minute;
     const route = plan(group, destination, now, this.map.widthKm, this.aspect);
-    if (!route.km) return void new import_obsidian11.Notice("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0440\u0443\u0433\u0443\u044E \u0442\u043E\u0447\u043A\u0443");
+    if (!route.km) return void new import_obsidian12.Notice("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0440\u0443\u0433\u0443\u044E \u0442\u043E\u0447\u043A\u0443");
     const dialog = new Dialog(this.app, "\u041F\u0435\u0440\u0435\u043C\u0435\u0449\u0435\u043D\u0438\u0435 \xB7 " + distance(route.km));
     dialog.help(group.map((a) => a.name).join(", "));
     const speed = dialog.input("\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u0432 \u043A\u043C/\u0447", "5");
@@ -5384,7 +5838,109 @@ var Atlas = class extends import_obsidian11.ItemView {
     el.style.left = p.x * 100 + "%";
     el.style.top = p.y * 100 + "%";
   }
+  enter(floor) {
+    if (this.opening === floor.id) return;
+    this.opening = floor.id;
+    const stage = this.stage;
+    const img = stage.ownerDocument.createElement("img");
+    img.onload = () => {
+      if (stage !== this.stage || this.opening !== floor.id || !stage.isConnected) return;
+      this.zoomLock = performance.now() + 240;
+      this.cameras.set(floor.id, { x: 0.5, y: 0.5, zoom: 1 });
+      this.visit(floor.id);
+    };
+    img.onerror = () => {
+      if (stage !== this.stage || this.opening !== floor.id) return;
+      this.opening = "";
+      new import_obsidian12.Notice("\u041F\u043B\u0430\u043D \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u044D\u0442\u0430\u0436\u0430.");
+    };
+    img.src = this.url(floor.image);
+  }
+  leave(parent, house) {
+    if (this.back.at(-1) === parent.id) this.back.pop();
+    if (!this.cameras.has(parent.id)) this.cameras.set(parent.id, { ...house.point, zoom: 1 });
+    this.zoomLock = performance.now() + 240;
+    this.visit(parent.id, false);
+  }
+  changeFloor(map, parent, house) {
+    const group = map.actors.filter((a) => this.selected.has(a.id));
+    if (!group.length) return void new import_obsidian12.Notice("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u0436\u0435\u0442\u043E\u043D\u044B");
+    const menu = new import_obsidian12.Menu();
+    for (const to of [parent, ...floorList(this.data, house)])
+      if (to !== map) {
+        const outside = to === parent;
+        menu.addItem(
+          (i) => i.setTitle(outside ? "\u0412\u044B\u0439\u0442\u0438 \xB7 " + parent.name : to.name).onClick(() => {
+            const at = outside ? house.point : { x: 0.5, y: 0.5 };
+            transfer(this.plugin, map, to, group, at, () => {
+              this.cameras.set(to.id, { ...at, zoom: 1 });
+              if (outside) this.leave(parent, house);
+              else this.visit(to.id, false);
+            });
+          })
+        );
+      }
+    const rect = this.stage.getBoundingClientRect();
+    menu.showAtPosition({ x: rect.left + 20, y: rect.top + 55 });
+  }
   populate(map) {
+    for (const house of map.houses ?? []) {
+      const door = button(this.layer, house.name, "house", () => {
+        const floor = entrance(this.data, house);
+        if (floor) this.enter(floor);
+        else this.editMap(void 0, house);
+      });
+      door.addClass("ga-house");
+      this.place(door, house.point);
+      const exterior = house.outside && this.url(house.outside);
+      if (exterior) {
+        const roof = door.createEl("img", { attr: { src: exterior, alt: "" } });
+        roof.style.width = "calc(var(--metre) * " + house.widthM + ")";
+        roof.draggable = false;
+        roof.onerror = () => roof.remove();
+      }
+      door.oncontextmenu = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const menu = new import_obsidian12.Menu();
+        menu.addItem(
+          (i) => i.setTitle("\u041F\u0435\u0440\u0435\u043D\u0435\u0441\u0442\u0438 \u0437\u0434\u0430\u043D\u0438\u0435").setIcon("move").onClick(() => {
+            this.stopPlacement();
+            this.placingHouse = house;
+            this.showHint(house.name);
+          })
+        );
+        menu.addItem(
+          (i) => i.setTitle("\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0437\u0434\u0430\u043D\u0438\u0435").setIcon("settings").onClick(() => editHouse(this.plugin, map, house.point, house))
+        );
+        menu.addItem(
+          (i) => i.setTitle("\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u044D\u0442\u0430\u0436").setIcon("layers").onClick(() => this.editMap(void 0, house))
+        );
+        const group = map.actors.filter((a) => this.selected.has(a.id));
+        for (const floor of floorList(this.data, house)) {
+          menu.addItem((i) => i.setTitle("\u0412\u043E\u0439\u0442\u0438 \xB7 " + floor.name).onClick(() => this.enter(floor)));
+          if (group.length)
+            menu.addItem(
+              (i) => i.setTitle("\u041F\u0435\u0440\u0435\u0432\u0435\u0441\u0442\u0438 \u0432\u044B\u0434\u0435\u043B\u0435\u043D\u043D\u044B\u0445 \xB7 " + floor.name).onClick(
+                () => transfer(this.plugin, map, floor, group, { x: 0.5, y: 0.5 }, () => {
+                  this.cameras.delete(floor.id);
+                  this.visit(floor.id);
+                })
+              )
+            );
+        }
+        menu.addItem(
+          (i) => i.setTitle("\u0421\u0441\u044B\u043B\u043A\u0430 \u043D\u0430 \u044D\u0442\u043E \u043C\u0435\u0441\u0442\u043E").setIcon("link").onClick(
+            () => placeDialog(
+              this.plugin,
+              { map: map.id, point: house.point, zoom: Math.max(1, this.width / this.fit) },
+              house.name
+            )
+          )
+        );
+        menu.showAtMouseEvent(e);
+      };
+    }
     for (const pin of map.pins) {
       const el = button(this.layer, pin.name, pin.map ? "door-open" : "file-text", () => {
         if (pin.map) this.visit(pin.map);
@@ -5395,7 +5951,7 @@ var Atlas = class extends import_obsidian11.ItemView {
       this.place(el, pin.point);
       el.oncontextmenu = (e) => {
         e.preventDefault();
-        const menu = new import_obsidian11.Menu();
+        const menu = new import_obsidian12.Menu();
         menu.addItem(
           (i) => i.setTitle("\u0421\u0441\u044B\u043B\u043A\u0430 \u043D\u0430 \u044D\u0442\u043E \u043C\u0435\u0441\u0442\u043E").setIcon("link").onClick(
             () => placeDialog(
@@ -5424,7 +5980,8 @@ var Atlas = class extends import_obsidian11.ItemView {
       const auto = note && this.app.metadataCache.getFileCache(note)?.frontmatter?.["gurps-portrait"];
       const src = this.url(actor.portrait || (typeof auto === "string" ? auto : ""));
       if (src) marker.createEl("img", { attr: { src } });
-      else (0, import_obsidian11.setIcon)(marker.createSpan({ cls: "ga-symbol" }), icons[actor.kind]);
+      else (0, import_obsidian12.setIcon)(marker.createSpan({ cls: "ga-symbol" }), icons[actor.kind]);
+      marker.style.setProperty("--piece-factor", String(actor.size ?? 1));
       marker.toggleClass("ga-concealed", !!actor.secret);
       if (this.battle) {
         const caption = labels2(actor);
@@ -5452,7 +6009,7 @@ var Atlas = class extends import_obsidian11.ItemView {
       else if (actor.file) marker.ondblclick = open;
       marker.oncontextmenu = (e) => {
         e.preventDefault();
-        const menu = new import_obsidian11.Menu();
+        const menu = new import_obsidian12.Menu();
         menu.addItem(
           (i) => i.setTitle("\u041C\u0430\u043D\u0451\u0432\u0440 \u0438 \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F").setIcon("activity").onClick(() => stances(this.plugin, map, actor))
         );
@@ -5547,7 +6104,10 @@ var Atlas = class extends import_obsidian11.ItemView {
       this.battle ? (info.length ? info.join(" \xB7 ") + "   |   " : "") + "\u0422\u044F\u043D\u0438\u0442\u0435 \u0436\u0435\u0442\u043E\u043D \u0434\u043B\u044F \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u044F \xB7 Ctrl \u2014 \u0433\u0440\u0443\u043F\u043F\u0430 \xB7 Alt \u2014 \u0431\u0435\u0437 \u043F\u0440\u0438\u0432\u044F\u0437\u043A\u0438" : info.length ? info.join(" \xB7 ") + "   |   \u041F\u041A\u041C \u043F\u043E \u043A\u0430\u0440\u0442\u0435 \u2014 \u043F\u0435\u0440\u0435\u043C\u0435\u0449\u0435\u043D\u0438\u0435" : "\u041F\u041A\u041C \u2014 \u0436\u0435\u0442\u043E\u043D \u0438\u043B\u0438 \u043F\u0435\u0440\u0435\u0445\u043E\u0434   \xB7   Ctrl + \u043A\u043B\u0438\u043A / Shift + \u0440\u0430\u043C\u043A\u0430 \u2014 \u0433\u0440\u0443\u043F\u043F\u0430   \xB7   \u0414\u0432\u043E\u0439\u043D\u043E\u0439 \u043A\u043B\u0438\u043A \u2014 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0438\u043B\u0438 \u043B\u0438\u0441\u0442"
     );
   }
-  jump(minute) {
+  jump(minute, stops) {
+    travelTo(this.plugin, Math.max(0, minute), (at) => this.setTime(at), stops);
+  }
+  setTime(minute) {
     this.data.minute = Math.max(0, minute);
     if (minute < this.start || minute > this.start + this.span)
       this.start = Math.max(0, Math.floor(this.data.minute / this.span) * this.span);
@@ -5594,9 +6154,11 @@ var Atlas = class extends import_obsidian11.ItemView {
         const day = mode.value === "set" ? today : (Date.parse(date.value) - Date.parse(this.data.epoch)) / 864e5;
         if (day < 0) throw Error("\u0414\u0430\u0442\u0430 \u0440\u0430\u043D\u044C\u0448\u0435 \u043D\u0430\u0447\u0430\u043B\u0430 \u043A\u0430\u043C\u043F\u0430\u043D\u0438\u0438. \u041D\u0430\u0437\u043D\u0430\u0447\u044C\u0442\u0435 \u0435\u0451 \u0442\u0435\u043A\u0443\u0449\u0435\u043C\u0443 \u0434\u043D\u044E.");
         if (mode.value === "set") this.data.epoch = calendarDate(date.value, -today);
-        this.jump(day * 1440 + time);
+        this.jump(day * 1440 + time, mode.value === "set" ? [] : void 0);
       });
     };
+    const pause = button(bar, "\u041E\u0441\u0442\u0430\u043D\u043E\u0432\u043A\u0438 \u0432\u0440\u0435\u043C\u0435\u043D\u0438", "circle-pause", () => timeOptions(this.plugin), true);
+    pause.setAttribute("aria-pressed", String(this.data.pauseEvents !== false));
     const shift = (direction) => {
       const next = Math.max(0, this.start + direction * this.span);
       const minute = this.data.minute + next - this.start;
@@ -5611,11 +6173,20 @@ var Atlas = class extends import_obsidian11.ItemView {
     });
     this.startLabel = track.createSpan();
     this.endLabel = track.createSpan();
+    let scrub;
     this.slider.oninput = () => {
-      this.data.minute = Number(this.slider.value) / 60;
+      scrub ??= { origin: this.data.minute, stops: stopsFor(this.plugin) };
+      const target = Number(this.slider.value) / 60;
+      this.data.minute = nextStops(scrub.stops, scrub.origin, target)[0]?.at ?? target;
       this.draw();
     };
-    this.slider.onchange = () => this.plugin.save();
+    this.slider.onchange = () => {
+      const target = Number(this.slider.value) / 60;
+      if (scrub) this.data.minute = scrub.origin;
+      const events = scrub?.stops;
+      scrub = void 0;
+      this.jump(target, events);
+    };
     this.range();
     button(bar, "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u0438\u043D\u0442\u0435\u0440\u0432\u0430\u043B", "chevron-right", () => shift(1), true);
     const spans = [
@@ -5637,7 +6208,7 @@ var Atlas = class extends import_obsidian11.ItemView {
 };
 
 // src/sidebar.ts
-var import_obsidian12 = require("obsidian");
+var import_obsidian13 = require("obsidian");
 var SIDE = "gurps-navigation";
 function emptySheet(name) {
   return sheetText(name, crypto.randomUUID(), newBody(blank(name)));
@@ -5661,7 +6232,7 @@ async function convert(plugin, file) {
     });
     await plugin.openNote(file.path, "tab");
   } catch (e) {
-    new import_obsidian12.Notice(e instanceof Error ? e.message : String(e));
+    new import_obsidian13.Notice(e instanceof Error ? e.message : String(e));
   }
 }
 function registerNavigation(plugin) {
@@ -5687,11 +6258,11 @@ function registerNavigation(plugin) {
   ws.onLayoutReady(() => void show(false));
   plugin.registerEvent(
     ws.on("file-menu", (menu, target) => {
-      const folder = target instanceof import_obsidian12.TFolder ? target : target.parent;
+      const folder = target instanceof import_obsidian13.TFolder ? target : target.parent;
       menu.addItem(
         (i) => i.setTitle("\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043F\u0443\u0441\u0442\u043E\u0439 \u043B\u0438\u0441\u0442 GURPS").setIcon("user-plus").setSection("action").onClick(() => newCharacter(plugin, folder ?? void 0))
       );
-      if (!(target instanceof import_obsidian12.TFile) || target.extension !== "md") return;
+      if (!(target instanceof import_obsidian13.TFile) || target.extension !== "md") return;
       if (plugin.sheetId(target))
         menu.addItem(
           (i) => i.setTitle("\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0430").setIcon("user-pen").onClick(() => void editSheet(plugin, target))
@@ -5712,7 +6283,7 @@ function registerNavigation(plugin) {
     })
   );
 }
-var Sidebar = class extends import_obsidian12.ItemView {
+var Sidebar = class extends import_obsidian13.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
@@ -5765,7 +6336,7 @@ var Sidebar = class extends import_obsidian12.ItemView {
     );
     this.registerEvent(
       this.app.vault.on("create", (f) => {
-        if (f instanceof import_obsidian12.TFolder) this.update();
+        if (f instanceof import_obsidian13.TFolder) this.update();
       })
     );
     this.registerEvent(this.app.vault.on("delete", () => this.update()));
@@ -5779,6 +6350,7 @@ var Sidebar = class extends import_obsidian12.ItemView {
   createDir(parent = "\u041F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0438") {
     const d = new Dialog(this.app, "\u041D\u043E\u0432\u0430\u044F \u043F\u0430\u043F\u043A\u0430 \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0435\u0439");
     const name = d.input("\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435");
+    const color = colorPicker(d);
     d.help("\u0412\u043D\u0443\u0442\u0440\u0438 \xB7 " + parent);
     d.submit("\u0421\u043E\u0437\u0434\u0430\u0442\u044C", async () => {
       const value = name.value.trim();
@@ -5789,8 +6361,16 @@ var Sidebar = class extends import_obsidian12.ItemView {
       if (!this.app.vault.getAbstractFileByPath(parent)) await this.app.vault.createFolder(parent);
       this.closed.delete(parent);
       await this.app.vault.createFolder(path2);
+      if (color()) this.folderColor(path2, color());
       this.update();
     });
+  }
+  folderColor(dir, value) {
+    const colors = this.plugin.data.folderColors ??= {};
+    if (value) colors[dir] = value;
+    else delete colors[dir];
+    this.plugin.save();
+    this.update();
   }
   async move(f, dir) {
     const path2 = dir + "/" + f.name;
@@ -5814,12 +6394,12 @@ var Sidebar = class extends import_obsidian12.ItemView {
       const file = this.app.vault.getFileByPath(e.dataTransfer?.getData("text/x-atlas-file") || "");
       if (!file || !this.files.has(file)) return;
       e.preventDefault();
-      void this.move(file, dir).catch((err) => new import_obsidian12.Notice(String(err)));
+      void this.move(file, dir).catch((err) => new import_obsidian13.Notice(String(err)));
     };
   }
   menu(file, event) {
     event.preventDefault();
-    const menu = new import_obsidian12.Menu();
+    const menu = new import_obsidian13.Menu();
     menu.addItem(
       (i) => i.setTitle("\u041F\u0435\u0440\u0435\u043C\u0435\u0441\u0442\u0438\u0442\u044C \u0432 \u043F\u0430\u043F\u043A\u0443").setIcon("folder-input").onClick(() => {
         const d = new Dialog(this.app, "\u041F\u0435\u0440\u0435\u043C\u0435\u0441\u0442\u0438\u0442\u044C \xB7 " + file.basename);
@@ -5883,6 +6463,19 @@ var Sidebar = class extends import_obsidian12.ItemView {
       });
       label2.title = dir;
       label2.setAttribute("aria-expanded", String(!collapsed));
+      const color = this.plugin.data.folderColors?.[dir];
+      tint(head, color);
+      button(
+        head,
+        "\u0426\u0432\u0435\u0442 \u043F\u0430\u043F\u043A\u0438",
+        "palette",
+        () => {
+          const d = new Dialog(this.app, "\u0426\u0432\u0435\u0442 \xB7 " + dir.slice(slash + 1));
+          const pick = colorPicker(d, color);
+          d.submit("\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C", () => this.folderColor(dir, pick()));
+        },
+        true
+      );
       this.dropTarget(head, dir);
       if (dir.startsWith("\u041F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0438/")) {
         button(
@@ -5930,7 +6523,7 @@ var Sidebar = class extends import_obsidian12.ItemView {
 };
 
 // src/character-view.ts
-var import_obsidian13 = require("obsidian");
+var import_obsidian14 = require("obsidian");
 
 // src/dependencies.ts
 var range = (min, max) => min === max ? String(min) : min + "\u2013" + max;
@@ -6026,7 +6619,7 @@ var statTitles = {
   DR: "\u0417\u0430\u0449\u0438\u0442\u0430"
 };
 function icon(parent, name) {
-  (0, import_obsidian13.setIcon)(parent.createSpan({ cls: "ga-symbol" }), name);
+  (0, import_obsidian14.setIcon)(parent.createSpan({ cls: "ga-symbol" }), name);
 }
 function toggle(parent, label2, on, change) {
   const box = parent.createEl("input", {
@@ -6094,7 +6687,7 @@ var CharacterView = class {
       const region = sheetRegion(updated);
       if (region && this.root.isConnected) this.render(region.body);
     } catch (e) {
-      new import_obsidian13.Notice(e instanceof Error ? e.message : String(e));
+      new import_obsidian14.Notice(e instanceof Error ? e.message : String(e));
       if (this.root.isConnected) this.render(this.source);
     } finally {
       this.busy = false;
@@ -6387,7 +6980,7 @@ var CharacterView = class {
 };
 
 // src/main.ts
-var GurpsAtlas = class extends import_obsidian14.Plugin {
+var GurpsAtlas = class extends import_obsidian15.Plugin {
   data = { version: 1, maps: [], current: "", minute: 480 };
   writes = Promise.resolve();
   log = [];
@@ -6451,20 +7044,32 @@ var GurpsAtlas = class extends import_obsidian14.Plugin {
         }
         const b = button(grid2, row.name, "dices", async () => {
           if (/^-?\d+$/.test(row.value)) return this.dice(row.name, +row.value);
-          if (!file) return void new import_obsidian14.Notice("\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0441 \u043B\u0438\u0441\u0442\u043E\u043C");
+          if (!file) return void new import_obsidian15.Notice("\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0441 \u043B\u0438\u0441\u0442\u043E\u043C");
           try {
             const sheet = readSheet(await this.app.vault.read(file), file.basename).sheet;
             sheet.lists.\u041D\u0430\u0432\u044B\u043A\u0438.unshift(row);
-            const sample = instantiate(sheet);
-            this.dice(row.name + " (\u043F\u0440\u0438\u043C\u0435\u0440)", +sample.rolls[0].value);
+            const sample2 = instantiate(sheet);
+            this.dice(row.name + " (\u043F\u0440\u0438\u043C\u0435\u0440)", +sample2.rolls[0].value);
           } catch (e) {
-            new import_obsidian14.Notice(String(e));
+            new import_obsidian15.Notice(String(e));
           }
         });
         b.createEl("strong", { text: row.value });
         if (row.damage) button(grid2, "\u0423\u0440\u043E\u043D " + row.damage, "swords", () => this.damage(row.damage));
       }
     });
+    this.registerEvent(
+      this.app.vault.on("delete", (file) => {
+        if (!this.data.folderColors) return;
+        let changed = false;
+        for (const path2 of Object.keys(this.data.folderColors))
+          if (path2 === file.path || path2.startsWith(file.path + "/")) {
+            delete this.data.folderColors[path2];
+            changed = true;
+          }
+        if (changed) this.save();
+      })
+    );
     this.registerEvent(
       this.app.vault.on("rename", (file, old) => {
         let changed = false;
@@ -6473,6 +7078,10 @@ var GurpsAtlas = class extends import_obsidian14.Plugin {
           changed = true;
           return file.path + path2.slice(old.length);
         }
+        if (this.data.folderColors)
+          this.data.folderColors = Object.fromEntries(
+            Object.entries(this.data.folderColors).map(([k, v]) => [update(k), v])
+          );
         for (const card of this.data.cards ?? []) card.file = update(card.file);
         for (const table of this.data.tables ?? []) for (const row of table.rows) row.file = update(row.file);
         for (const pack of this.data.packs ?? [])
@@ -6482,6 +7091,7 @@ var GurpsAtlas = class extends import_obsidian14.Plugin {
           }
         for (const map of this.data.maps) {
           map.image = update(map.image);
+          for (const house of map.houses ?? []) house.outside = update(house.outside);
           for (const pin of map.pins) pin.file = update(pin.file);
           for (const actor of [...map.actors, ...(map.waves ?? []).flatMap((w) => w.actors)]) {
             actor.file = update(actor.file);
@@ -6504,7 +7114,13 @@ var GurpsAtlas = class extends import_obsidian14.Plugin {
       if (leaf.view instanceof Board) leaf.view.render();
     const snapshot2 = structuredClone(this.data);
     this.writes = this.writes.then(() => this.saveData(snapshot2)).catch((e) => {
-      new import_obsidian14.Notice("\u041E\u0448\u0438\u0431\u043A\u0430 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u044F \u0430\u0442\u043B\u0430\u0441\u0430 \u2014 " + e);
+      new import_obsidian15.Notice("\u041E\u0448\u0438\u0431\u043A\u0430 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u044F \u0430\u0442\u043B\u0430\u0441\u0430 \u2014 " + e);
+    });
+  }
+  seek(to) {
+    travelTo(this, to, (minute) => {
+      this.data.minute = minute;
+      this.refresh();
     });
   }
   async board() {
@@ -6527,9 +7143,9 @@ var GurpsAtlas = class extends import_obsidian14.Plugin {
       const result = roll(count, modifier);
       this.log.unshift(result);
       this.log.length = Math.min(20, this.log.length);
-      new import_obsidian14.Notice("\u0423\u0440\u043E\u043D \xB7 " + result);
+      new import_obsidian15.Notice("\u0423\u0440\u043E\u043D \xB7 " + result);
     } catch (e) {
-      new import_obsidian14.Notice(String(e));
+      new import_obsidian15.Notice(String(e));
     }
   }
   async show() {
@@ -6579,7 +7195,7 @@ var GurpsAtlas = class extends import_obsidian14.Plugin {
         this.log.length = Math.min(20, this.log.length);
         refresh();
       } catch (e) {
-        new import_obsidian14.Notice(String(e));
+        new import_obsidian15.Notice(String(e));
       }
     };
     const b = dialog.form.createEl("button", { type: "submit", cls: "mod-cta", text: "\u0411\u0440\u043E\u0441\u0438\u0442\u044C" });
@@ -6603,7 +7219,7 @@ var GurpsAtlas = class extends import_obsidian14.Plugin {
   }
   async openNote(path2, pane = "split") {
     const file = this.app.vault.getFileByPath(path2);
-    if (!file) return void new import_obsidian14.Notice("\u0417\u0430\u043C\u0435\u0442\u043A\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043F\u0440\u0438\u0432\u044F\u0437\u043A\u0443.");
+    if (!file) return void new import_obsidian15.Notice("\u0417\u0430\u043C\u0435\u0442\u043A\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043F\u0440\u0438\u0432\u044F\u0437\u043A\u0443.");
     const ws = this.app.workspace;
     let leaf = ws.getLeavesOfType("markdown").find((l) => l.getViewState().state?.file === path2);
     if (!leaf) {
@@ -6633,7 +7249,7 @@ var GurpsAtlas = class extends import_obsidian14.Plugin {
     dialog.help("\u0421\u043E\u0437\u0434\u0430\u0441\u0442 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u0443\u044E \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0432 \u043F\u0430\u043F\u043A\u0435 \xAB\u041F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0438\xBB.");
     dialog.submit("\u0418\u043C\u043F\u043E\u0440\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C", async () => {
       const link = mentorUrl(input.value.trim());
-      const response = await (0, import_obsidian14.requestUrl)({ url: link.data, throw: false });
+      const response = await (0, import_obsidian15.requestUrl)({ url: link.data, throw: false });
       if (response.status !== 200) throw Error("GMentor \u0432\u0435\u0440\u043D\u0443\u043B \u043A\u043E\u0434 " + response.status);
       const { name, body, portrait } = parseMentor(response.text);
       const source = link.view;
@@ -6647,7 +7263,7 @@ var GurpsAtlas = class extends import_obsidian14.Plugin {
           const bytes = Uint8Array.from(atob(portrait), (c) => c.charCodeAt(0));
           image = await vault.createBinary(path2 + "-" + id.slice(0, 8) + extension, bytes.buffer);
         } catch {
-          new import_obsidian14.Notice("\u041F\u043E\u0440\u0442\u0440\u0435\u0442 \u043D\u0435 \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u043B\u0441\u044F");
+          new import_obsidian15.Notice("\u041F\u043E\u0440\u0442\u0440\u0435\u0442 \u043D\u0435 \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u043B\u0441\u044F");
         }
       }
       let file;

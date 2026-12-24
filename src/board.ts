@@ -1,3 +1,4 @@
+import { sceneLabel } from "./buildings"
 import { encounters, reserves } from "./encounter-ui"
 import { order, advance, turnOf, resetTurns, labels } from "./combat"
 import { groupDialog, modifierDialog, stances, strikeDialog, undo } from "./battle-ui"
@@ -113,7 +114,7 @@ export class Board extends ItemView {
     text.value = existing?.text ?? ""
     const map = d.pick(
       "Где показать",
-      [["", "Вся кампания"], ...data.maps.map((m) => [m.id, m.name] as [string, string])],
+      [["", "Вся кампания"], ...data.maps.map((m) => [m.id, sceneLabel(data, m)] as [string, string])],
       existing?.map ?? data.current
     )
     const file = d.pick(
@@ -241,7 +242,7 @@ export class Board extends ItemView {
     if (map) {
       const maps = select(
         root,
-        data.maps.map((m) => [m.id, m.name]),
+        data.maps.map((m) => [m.id, sceneLabel(data, m)]),
         map.id
       )
       maps.onchange = () => {

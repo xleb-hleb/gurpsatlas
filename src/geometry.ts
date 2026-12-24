@@ -22,8 +22,8 @@ export function metres(a: Point, b: Point, widthKm: number, aspect: number) {
   return Math.hypot(b.x - a.x, (b.y - a.y) / aspect) * widthKm * 1000
 }
 export function tokenDiameter(pixels: number) {
-  // Only shrink pieces for tactical scales. Icons stay easy to find on a world map.
-  return pixels < 8 ? 32 : Math.min(46, Math.max(18, Math.round(pixels * 0.86)))
+  // One metre is the minimum footprint. Retain a small hit target on regional maps.
+  return Math.max(16, pixels)
 }
 export function scaleStep(pxPerMetre: number) {
   if (pxPerMetre >= 14) return 1

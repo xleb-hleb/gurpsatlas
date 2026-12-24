@@ -30,6 +30,7 @@ class Audience extends ItemView {
   private canvas!: HTMLCanvasElement
   private mask!: HTMLCanvasElement
   private image?: HTMLImageElement
+  private roofs = new Map<string, HTMLImageElement>()
   private key = ""
   private camera: Camera = { x: 0.5, y: 0.5, zoom: 1 }
   private observer?: ResizeObserver
@@ -61,6 +62,7 @@ class Audience extends ItemView {
   async onClose() {
     this.observer?.disconnect()
     if (this.image) this.image.onload = null
+    this.roofs.clear()
   }
   draw(scene?: Scene, camera?: Camera) {
     if (!this.canvas) return
@@ -75,6 +77,7 @@ class Audience extends ItemView {
     const key = map.id + "|" + map.image
     if (this.key !== key) {
       this.key = key
+      this.roofs.clear()
       this.camera = { x: 0.5, y: 0.5, zoom: 1 }
       const file = p.app.vault.getFileByPath(map.image)
       const img = (this.image = root.ownerDocument.createElement("img"))
@@ -91,6 +94,30 @@ class Audience extends ItemView {
     const mask = canvasContext(this.mask, w, h)
     fog(mask, f, patches, 1)
     ctx.drawImage(img, f.left, f.top, f.width, f.height)
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(f.left, f.top, f.width, f.height)
+    ctx.clip()
+    for (const house of map.houses ?? []) {
+      if (!house.outside) continue
+      let roof = this.roofs.get(house.outside)
+      if (!roof) {
+        const file = p.app.vault.getFileByPath(house.outside)
+        if (!file) continue
+        roof = root.ownerDocument.createElement("img")
+        this.roofs.set(house.outside, roof)
+        roof.onload = () => {
+          if (this.roofs.get(house.outside) === roof) this.draw()
+        }
+        roof.src = p.app.vault.getResourcePath(file)
+      }
+      if (!roof.naturalWidth) continue
+      const { x, y } = project(f, house.point)
+      const width = (f.width * house.widthM) / (map.widthKm * 1000),
+        height = (width * roof.naturalHeight) / roof.naturalWidth
+      ctx.drawImage(roof, x - width / 2, y - height / 2, width, height)
+    }
+    ctx.restore()
     ctx.fillStyle = "rgba(4,9,25," + darkness(p.data.minute) + ")"
     ctx.fillRect(f.left, f.top, f.width, f.height)
     if (map.sight?.grid) grid(ctx, f, map)
@@ -113,7 +140,7 @@ class Audience extends ItemView {
       const at = position(actor, p.data.minute)
       if (actor.secret || !visible(at, patches)) continue
       const { x, y } = project(f, at)
-      const radius = tokenDiameter(f.width / (map.widthKm * 1000)) / 2
+      const radius = (tokenDiameter(f.width / (map.widthKm * 1000)) * (actor.size ?? 1)) / 2
       ctx.beginPath()
       ctx.arc(x, y, radius, 0, 2 * Math.PI)
       ctx.fillStyle = "#14232d"
@@ -122,7 +149,11 @@ class Audience extends ItemView {
       ctx.lineWidth = 3
       ctx.stroke()
       ctx.fillStyle = "white"
-      ctx.fillText(actor.name.slice(0, 1), x, y + 5)
+      ctx.save()
+      ctx.font = "600 " + Math.min(96, Math.max(11, radius)) + "px Segoe UI, sans-serif"
+      ctx.textBaseline = "middle"
+      ctx.fillText(actor.name.slice(0, 1), x, y)
+      ctx.restore()
       label(actor.name, x, y + radius + 18)
     }
   }

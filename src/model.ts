@@ -4,7 +4,7 @@ import type { Sight } from "./geometry.ts"
 import type { Instance } from "./sheet.ts"
 
 export type Point = { x: number; y: number }
-export type Leg = { from: Point; to: Point; start: number; end: number }
+export type Leg = { group?: string; from: Point; to: Point; start: number; end: number }
 export type Actor = {
   id: string
   name: string
@@ -16,10 +16,22 @@ export type Actor = {
   legs: Leg[]
   instance?: Instance
   stance?: Stance
+  size?: number
   secret?: boolean
 }
 export type Pin = { public?: boolean; id: string; name: string; point: Point; map: string; file: string }
+export type House = {
+  id: string
+  name: string
+  point: Point
+  outside: string
+  widthM: number
+  zoom: number
+  entry?: string
+}
 export type Scene = {
+  houses?: House[]
+  aspect?: number
   id: string
   name: string
   image: string
@@ -41,6 +53,9 @@ export type Campaign = {
   epoch?: string
   tables?: Table[]
   packs?: Pack[]
+  folderColors?: Record<string, string>
+  pauseEvents?: boolean
+  meetingMetres?: number
   cards?: BoardCard[]
   turns?: Record<string, Turn>
 }
@@ -110,10 +125,11 @@ export function plan(actors: Actor[], destination: Point, minute: number, widthK
     apply(speed: number) {
       if (!(km > 0 && speed > 0 && Number.isFinite(speed))) throw Error("Проверьте скорость и расстояние")
       const end = minute + (60 * km) / speed
+      const group = crypto.randomUUID()
       actors.forEach((actor, i) => {
         stopAt(actor, minute)
         const from = starts[i]
-        actor.legs.push({ start: minute, end, from, to: { x: from.x + dx, y: from.y + dy } })
+        actor.legs.push({ group, start: minute, end, from, to: { x: from.x + dx, y: from.y + dy } })
       })
       return end
     }

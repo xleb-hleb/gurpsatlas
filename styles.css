@@ -722,8 +722,13 @@
  .ga-instruments { bottom:4px; left:4px; gap:1px; padding:3px }
  .ga-guide { width:max-content }
 }
-.ga-battle .ga-layer button.ga-token { width:var(--piece); height:var(--piece); border-width:2px; box-sizing:border-box }
-.ga-battle .ga-mini-tokens button.ga-token .ga-symbol svg { width:12px; height:12px }
+.ga-root .ga-layer button.ga-token {
+  --diameter:calc(var(--piece) * var(--piece-factor,1));
+  width:var(--diameter);height:var(--diameter);min-width:0;min-height:0;
+  border-width:clamp(1.5px,calc(var(--diameter) * .06),4px);box-sizing:border-box
+}
+.ga-root .ga-layer .ga-token .ga-symbol svg {width:calc(var(--diameter)*.57);height:calc(var(--diameter)*.57)}
+
 .ga-battle .ga-mini-tokens .ga-token:not(.is-chosen,.ga-current-token,:hover) .ga-name { display:none }
 .ga-battle .ga-layer button.ga-current-token::before { inset:-6px }
 .ga-fight-pools { display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px; margin-bottom:8px }
@@ -767,3 +772,29 @@
  .ga-roll-bands {grid-template-columns:repeat(8,1fr)}
 }
 .ga-roll-bands .is-rolled { color:var(--text-on-accent); background:var(--interactive-accent); font-weight:700 }
+/* Buildings, event stops and folder colours */
+.ga-layer button.ga-house { position:absolute; transform:translate(-50%,-50%); overflow:visible; padding:6px; min-width:30px; height:30px; z-index:1; border-radius:9px; background:#342b21; border:1px solid #e8c180; color:#ffeacf; box-shadow:0 2px 6px #0006 }
+.ga-house>span:last-of-type { position:absolute; top:calc(100% + 5px); left:50%; transform:translateX(-50%); background:#251c15ec; font-size:12px; max-width:180px; padding:3px 7px; border-radius:5px; overflow:hidden; text-overflow:ellipsis }
+.ga-house>img { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); max-width:none; max-height:none; height:auto; z-index:-1; pointer-events:none }
+.ga-house:has(img)>.ga-symbol { background:#231c16db; border-radius:6px; padding:4px }
+.ga-house:hover>.ga-symbol { color:#ffe18c }
+.ga-house-dialog form { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+.ga-house-dialog .ga-form>:not(label),.ga-house-dialog .ga-form>label:first-child,.ga-house-dialog form label:has(select) {grid-column:1/-1}
+.ga-house-dialog .ga-form input[type=file] {font-size:12px}
+.ga-stage .ga-floors { background:#11222eef; color:#e7edf1; padding:7px; border-radius:10px; max-height:calc(100% - 88px); box-shadow:0 2px 15px #0004 }
+.ga-floors strong { font-size:13px; padding:5px 7px; color:#f3d09a; overflow-wrap:anywhere }
+.ga-stage .ga-floors button { font-size:12px; padding:6px 9px; height:auto; background:none; color:inherit; border:0; box-shadow:none }
+.ga-stage .ga-floors button.mod-cta,.ga-stage .ga-floors button:hover { color:#99e7d0; background:#22514e }
+.ga-timeline button[aria-pressed=true] { color:var(--ga-green); background:var(--ga-tint) }
+.ga-time-hit { display:grid; gap:7px; padding:12px; border-radius:8px; background:var(--background-secondary); border-left:3px solid #51b59d; overflow-wrap:anywhere }
+.ga-time-hit small { color:var(--text-muted) }
+.ga-palette { display:grid; gap:9px; font-size:var(--font-ui-small); border-bottom:3px solid var(--swatch); padding-bottom:6px }
+.ga-palette>div { display:flex; flex-wrap:wrap; gap:7px; align-items:center }
+.ga-form .ga-palette :is(button,input[type=color]) { height:26px; width:26px; padding:1px; border-radius:50%; cursor:pointer; display:flex; justify-content:center }
+.ga-palette button.ga-swatch { background:var(--swatch); border:2px solid var(--background-primary); box-shadow:0 0 0 1px var(--background-modifier-border) }
+.ga-palette button[aria-pressed=true] { outline:2px solid var(--text-normal); outline-offset:1px }
+.ga-directory.ga-tinted,.ga-folder-title.ga-tinted { border-left:3px solid var(--folder-ink); background:color-mix(in srgb,var(--folder-ink) 16%,var(--background-primary)); border-radius:5px; color:var(--text-normal) }
+.ga-tinted :is(.ga-symbol,.ga-symbol svg) {color:var(--folder-ink)}
+.ga-directory.ga-tinted+.ga-people,.ga-folder-title.ga-tinted+.ga-branch { border-left-color:var(--folder-ink) }
+.ga-side .ga-directory.ga-tinted>:first-child,.ga-sheet .ga-tinted button:first-child {color:var(--text-normal)}
+.ga-form>.ga-hidden-floor { display:none }

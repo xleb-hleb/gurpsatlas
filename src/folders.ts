@@ -1,7 +1,7 @@
 import type { Sheet, Group } from "./sheet.ts"
 
 export type Section = Group | "Черты" | "Снаряжение" | "Модификаторы"
-export type Folder = { id: string; name: string; parent: string; closed?: boolean }
+export type Folder = { color?: string; id: string; name: string; parent: string; closed?: boolean }
 export type Layout = { folders: Folder[]; slots: string[]; labels?: string[] }
 export type Organization = Partial<Record<Section, Layout>>
 

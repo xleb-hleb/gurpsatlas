@@ -1,3 +1,4 @@
+import { colorPicker, tint } from "./colors"
 import { encounters } from "./encounter-ui"
 import { library } from "./library"
 import { showPlan } from "./planner"
@@ -168,6 +169,7 @@ export class Sidebar extends ItemView {
   private createDir(parent = "Персонажи") {
     const d = new Dialog(this.app, "Новая папка персонажей")
     const name = d.input("Название")
+    const color = colorPicker(d)
     d.help("Внутри · " + parent)
     d.submit("Создать", async () => {
       const value = name.value.trim()
@@ -183,8 +185,16 @@ export class Sidebar extends ItemView {
       if (!this.app.vault.getAbstractFileByPath(parent)) await this.app.vault.createFolder(parent)
       this.closed.delete(parent)
       await this.app.vault.createFolder(path)
+      if (color()) this.folderColor(path, color())
       this.update()
     })
+  }
+  private folderColor(dir: string, value: string) {
+    const colors = (this.plugin.data.folderColors ??= {})
+    if (value) colors[dir] = value
+    else delete colors[dir]
+    this.plugin.save()
+    this.update()
   }
   private async move(f: TFile, dir: string) {
     const path = dir + "/" + f.name
@@ -293,6 +303,19 @@ export class Sidebar extends ItemView {
       })
       label.title = dir
       label.setAttribute("aria-expanded", String(!collapsed))
+      const color = this.plugin.data.folderColors?.[dir]
+      tint(head, color)
+      button(
+        head,
+        "Цвет папки",
+        "palette",
+        () => {
+          const d = new Dialog(this.app, "Цвет · " + dir.slice(slash + 1))
+          const pick = colorPicker(d, color)
+          d.submit("Сохранить", () => this.folderColor(dir, pick()))
+        },
+        true
+      )
       this.dropTarget(head, dir)
       if (dir.startsWith("Персонажи/")) {
         button(

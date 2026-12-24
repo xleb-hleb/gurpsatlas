@@ -1,3 +1,4 @@
+import { colorPicker, tint } from "./colors"
 import type { App } from "obsidian"
 import { button, Dialog, confirmAction, type Choice } from "./ui"
 import { layout, pathTo, putFolder, removeFolder, type Folder, type Section, type Layout } from "./folders"
@@ -25,6 +26,7 @@ export function folderControls(
     const d = new Dialog(app, folder ? "Изменить папку" : "Новая папка · " + key)
     const name = d.input("Название", folder?.name)
     const dest = d.pick("Расположение", choices(folder?.id), parent)
+    const color = colorPicker(d, folder?.color)
     if (folder)
       button(d.form, "Удалить папку", "trash-2", () =>
         confirmAction(app, "Содержимое «" + folder.name + "» переместится на уровень выше.", () => {
@@ -36,6 +38,7 @@ export function folderControls(
       const id = putFolder(structuredClone(tree), name.value, dest.value, folder?.id)
       commit((t) => {
         putFolder(t, name.value, dest.value, id)
+        t.folders.find((f) => f.id === id)!.color = color() || undefined
       })
     })
   }
@@ -100,6 +103,7 @@ export function folderControls(
       for (const f of tree.folders.filter((v) => v.parent === id)) {
         const wrap = box.createDiv({ cls: "ga-folder" })
         const title = wrap.createDiv({ cls: "ga-folder-title" })
+        tint(title, f.color)
         target(title, f.id)
         const closed = f.closed && !query
         const fold = button(title, f.name, closed ? "chevron-right" : "chevron-down", () =>
@@ -120,7 +124,7 @@ export function folderControls(
         inner.hidden = !!closed
         title.createSpan({ text: String(size) })
         button(title, "Вложенная папка", "folder-plus", () => edit(f.id), true)
-        button(title, "Название и расположение", "ellipsis", () => edit(f.parent, f), true)
+        button(title, "Название, цвет и расположение", "ellipsis", () => edit(f.parent, f), true)
       }
       for (const i of bins.get(id) ?? []) {
         const before = box.childElementCount
