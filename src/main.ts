@@ -1,8 +1,10 @@
+import { registerPlaces } from "./place-ui"
+import { encounters } from "./encounter-ui"
 import { registerAudience, syncAudience } from "./audience"
 import { adjustments, sum } from "./combat"
 import { breakdown } from "./battle-ui"
 import { registerLibrary } from "./library"
-import { Planner, PLAN, showPlan, planDialog } from "./planner"
+import { Planner, PLAN, showPlan, planDialog, sessionDialog } from "./planner"
 import { Notice, Plugin, TFile, requestUrl, type WorkspaceLeaf } from "obsidian"
 import { Atlas, VIEW } from "./atlas"
 import { localDate, roll, type Actor, type Campaign } from "./model"
@@ -34,6 +36,13 @@ export default class GurpsAtlas extends Plugin {
     this.addCommand({ id: "plan", name: "План кампании", callback: () => void showPlan(this) })
     this.addCommand({ id: "quest", name: "Новое задание", callback: () => planDialog(this, "Задание") })
     this.addCommand({ id: "event", name: "Новое событие", callback: () => planDialog(this, "Событие") })
+    registerPlaces(this)
+    this.addCommand({
+      id: "encounters",
+      name: "Таблицы встреч и столкновения",
+      callback: () => encounters(this)
+    })
+    this.addCommand({ id: "session-report", name: "Итоги сессии", callback: () => sessionDialog(this) })
     registerAudience(this)
     registerNavigation(this)
     registerCharacterSheets(this)
@@ -94,10 +103,16 @@ export default class GurpsAtlas extends Plugin {
           return file.path + path.slice(old.length)
         }
         for (const card of this.data.cards ?? []) card.file = update(card.file)
+        for (const table of this.data.tables ?? []) for (const row of table.rows) row.file = update(row.file)
+        for (const pack of this.data.packs ?? [])
+          for (const m of pack.members) {
+            m.file = update(m.file)
+            m.portrait = update(m.portrait)
+          }
         for (const map of this.data.maps) {
           map.image = update(map.image)
           for (const pin of map.pins) pin.file = update(pin.file)
-          for (const actor of map.actors) {
+          for (const actor of [...map.actors, ...(map.waves ?? []).flatMap((w) => w.actors)]) {
             actor.file = update(actor.file)
             actor.portrait = update(actor.portrait)
           }
@@ -156,6 +171,7 @@ export default class GurpsAtlas extends Plugin {
       await leaf.setViewState({ type: VIEW, active: true })
     }
     await workspace.revealLeaf(leaf)
+    return leaf.view instanceof Atlas ? leaf.view : undefined
   }
   dice(label = "", target?: number) {
     const dialog = new Dialog(this.app, label ? label + " · " + target : "Бросок кубиков")

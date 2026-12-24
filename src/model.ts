@@ -1,3 +1,4 @@
+import type { Table, Pack, Wave } from "./encounters.ts"
 import type { Battle, Stance, Turn } from "./combat.ts"
 import type { Sight } from "./geometry.ts"
 import type { Instance } from "./sheet.ts"
@@ -23,6 +24,8 @@ export type Scene = {
   name: string
   image: string
   widthKm: number
+  waves?: Wave[]
+  terrain?: string
   sight?: Sight
   battle?: Battle
   building: string
@@ -36,6 +39,8 @@ export type Campaign = {
   current: string
   minute: number
   epoch?: string
+  tables?: Table[]
+  packs?: Pack[]
   cards?: BoardCard[]
   turns?: Record<string, Turn>
 }

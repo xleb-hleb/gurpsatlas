@@ -1,6 +1,7 @@
+import { encounters, reserves } from "./encounter-ui"
 import { order, advance, turnOf, resetTurns, labels } from "./combat"
 import { groupDialog, modifierDialog, stances, strikeDialog, undo } from "./battle-ui"
-import { planDialog, showPlan } from "./planner"
+import { planDialog, showPlan, sessionDialog } from "./planner"
 import { ItemView, Notice, type WorkspaceLeaf } from "obsidian"
 import type GurpsAtlas from "./main"
 import { stamp, type Actor, type BoardCard, type Scene } from "./model"
@@ -98,6 +99,17 @@ export class Board extends ItemView {
     )
     const title = d.input("Заголовок", existing?.title, "Сюжет, встреча или персонаж")
     const text = d.form.createEl("textarea", { placeholder: "Текст карточки" })
+    const timing = d.pick(
+      "Время записи",
+      [
+        ["none", "Без даты"],
+        ...(existing?.at !== undefined
+          ? [["keep", "Оставить · " + stamp(data, existing.at)] as [string, string]]
+          : []),
+        ["now", "Текущее · " + stamp(data)]
+      ],
+      existing?.at !== undefined ? "keep" : event ? "now" : "none"
+    )
     text.value = existing?.text ?? ""
     const map = d.pick(
       "Где показать",
@@ -125,6 +137,7 @@ export class Board extends ItemView {
         title:
           title.value.trim() || this.app.vault.getFileByPath(file.value)?.basename || text.value.slice(0, 40),
         text: text.value,
+        at: timing.value === "now" ? data.minute : timing.value === "keep" ? existing?.at : undefined,
         map: map.value,
         file: file.value
       }
@@ -133,8 +146,7 @@ export class Board extends ItemView {
       else
         (data.cards ??= []).unshift({
           ...values,
-          id: crypto.randomUUID(),
-          at: event ? data.minute : undefined
+          id: crypto.randomUUID()
         })
       this.plugin.save()
     })
@@ -222,6 +234,8 @@ export class Board extends ItemView {
     button(top, "Атлас", "map", () => void this.plugin.show())
     button(top, "План кампании", "gantt-chart", () => void showPlan(this.plugin))
     button(top, "Редактор", "book-user", () => sheetPicker(this.plugin))
+    button(top, "Встречи", "dices", () => encounters(this.plugin))
+    button(top, "Итоги сессии", "notebook-text", () => sessionDialog(this.plugin))
     button(top, "Кубики", "dices", () => this.plugin.dice())
     const map = data.maps.find((m) => m.id === data.current)
     if (map) {
@@ -235,6 +249,8 @@ export class Board extends ItemView {
         this.plugin.refresh()
       }
     }
+    if (map?.waves?.length)
+      button(root, "Подкрепление · " + map.waves.length, "users", () => reserves(this.plugin, map))
     if (map?.actors.length) {
       root.createEl("strong", { cls: "ga-caption", text: "Участники · " + map.actors.length })
       this.roster(map)

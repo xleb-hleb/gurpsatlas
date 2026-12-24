@@ -1,3 +1,4 @@
+import { arrive } from "./encounters.ts"
 import { check, position, stopAt, type Actor, type Scene, type Point, type Campaign } from "./model.ts"
 import { inactive } from "./rules.ts"
 
@@ -57,8 +58,16 @@ export function advance(data: Campaign, map: Scene) {
     actors = order(map)
   if (!actors.length) return
   const i = actors.findIndex((a) => a.id === turn.actor)
-  if (i === actors.length - 1) turn.round++
-  const next = actors[(i + 1) % actors.length]
+  const wrap = i === actors.length - 1
+  if (wrap) {
+    turn.round++
+    for (const wave of map.waves ?? []) {
+      if (--wave.delay > 0) continue
+      arrive(map, wave)
+      record(map, wave.name + " · подкрепление · " + wave.actors.length)
+    }
+  }
+  const next = wrap ? order(map)[0] : actors[i + 1]
   turn.actor = next.id
   if (next.stance && i >= 0) {
     next.stance.maneuver = maneuvers[0]

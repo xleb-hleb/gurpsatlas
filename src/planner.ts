@@ -1,3 +1,5 @@
+import { report, inWindow, type SessionRow } from "./session"
+import { placeLink } from "./places"
 import { ItemView, Notice, stringifyYaml, type TFile, type WorkspaceLeaf } from "obsidian"
 import type GurpsAtlas from "./main"
 import { stamp } from "./model"
@@ -5,7 +7,7 @@ import { interval, isoMinute, segment } from "./calendar"
 import { button, Dialog, select, type Choice } from "./ui"
 
 export const PLAN = "gurps-plan"
-const kinds = ["Событие", "Задание", "Сцена", "Улика", "Заметка"]
+const kinds = ["Событие", "Задание", "Сцена", "Улика", "Заметка", "Вопрос"]
 const states = ["В планах", "В процессе", "Готово", "Отменено"]
 const options = (a: string[]): Choice[] => a.map((v) => [v, v])
 type Row = {
@@ -87,6 +89,17 @@ export function planDialog(p: GurpsAtlas, kind: string, existing?: Row, track = 
     [["", "Без карты"], ...p.data.maps.map((m) => [m.id, m.name] as Choice)],
     existing?.map ?? p.data.current
   )
+  const spot = existing ? null : d.pick("Метка для перехода", [["", "Без метки"]])
+  const fillSpots = () => {
+    if (!spot) return
+    spot.empty()
+    spot.createEl("option", { value: "", text: "Без метки" })
+    const scene = p.data.maps.find((m) => m.id === map.value)
+    for (const pin of scene?.pins ?? []) spot.createEl("option", { value: pin.id, text: pin.name })
+    spot.parentElement!.hidden = !scene?.pins.length
+  }
+  map.onchange = fillSpots
+  fillSpots()
   const links = new Set(existing?.links ?? [])
   const files = p.app.vault
     .getMarkdownFiles()
@@ -134,10 +147,19 @@ export function planDialog(p: GurpsAtlas, kind: string, existing?: Row, track = 
     } else {
       const path = await p.sheetPath(name, "Кампания")
       const meta = stringifyYaml({ tags: ["gurps/campaign"], "gm-id": crypto.randomUUID(), ...fields })
+      const chosen = p.data.maps.find((m) => m.id === map.value)?.pins.find((pin) => pin.id === spot?.value)
       const content =
         "---\n" +
         meta.trimEnd() +
         "\n---\n\n" +
+        (chosen
+          ? placeLink(p.app.vault.getName(), chosen.name, {
+              map: map.value,
+              pin: chosen.id,
+              point: chosen.point,
+              zoom: 4
+            }) + "\n\n"
+          : "") +
         (body?.value.trim() || "") +
         (type.value === "Задание" ? "\n\n## Этапы\n\n- [ ] " : "") +
         "\n"
@@ -209,6 +231,7 @@ export class Planner extends ItemView {
     button(header, "Заметка", "notebook-pen", () =>
       planDialog(this.p, kinds[4], undefined, this.lane, this.base ?? this.p.data.minute)
     )
+    button(header, "Итоги сессии", "notebook-text", () => sessionDialog(this.p))
     const bar = root.createDiv({ cls: "ga-tabs" })
     const { rows, errors } = collect(this.p)
     const names = [...new Set(rows.map((r) => r.track))]
@@ -393,4 +416,71 @@ export class Planner extends ItemView {
       }
     }
   }
+}
+export function sessionDialog(p: GurpsAtlas) {
+  const d = new Dialog(p.app, "Итоги сессии")
+  const epoch = p.data.epoch!,
+    now = p.data.minute
+  const name = d.input("Название", "Сессия " + isoMinute(epoch, now).split("T")[0])
+  const start = d.input("С", isoMinute(epoch, Math.floor(now / 1440) * 1440))
+  const end = d.input("По", isoMinute(epoch, now))
+  start.type = end.type = "datetime-local"
+  const scope = d.pick("Место", [["", "Вся кампания"], ...p.data.maps.map((m) => [m.id, m.name] as Choice)])
+  const info = d.help("")
+  const extra = d.form.createEl("textarea", {
+    placeholder: "Дополнительные открытые вопросы, по одному в строке"
+  })
+  function read() {
+    if (!end.value) throw Error("Укажите конец сессии")
+    const range = interval(epoch, start.value, end.value)
+    const { rows, errors } = collect(p)
+    const result = rows.filter(
+      (r) => (!scope.value || r.map === scope.value) && inWindow(r, range.start, range.end)
+    )
+    info.setText(
+      "Записей за интервал · " +
+        result.length +
+        " · заданий " +
+        result.filter((r) => r.kind === "Задание").length +
+        (errors.length ? " · с неверной датой пропущено " + errors.length : "")
+    )
+    return { range, result }
+  }
+  function update() {
+    try {
+      read()
+    } catch {
+      info.setText("Проверьте границы интервала")
+    }
+  }
+  start.onchange = end.onchange = scope.onchange = update
+  update()
+  d.help(
+    "Соберутся датированные карточки доски и записи плана. Открытые вопросы включают незакрытые задачи. Невыполненные планы будут выделены отдельно."
+  )
+  d.submit("Создать итоги", async () => {
+    const title = name.value.trim()
+    if (!title) throw Error("Укажите название сессии")
+    const { range, result } = read()
+    const rows: SessionRow[] = []
+    for (const r of result) {
+      rows.push({
+        ...r,
+        map: p.data.maps.find((m) => m.id === r.map)?.name ?? "",
+        path: r.file?.path,
+        body: r.file ? await p.app.vault.cachedRead(r.file) : undefined
+      })
+    }
+    const folder = "Кампания"
+    if (!p.app.vault.getAbstractFileByPath(folder)) await p.app.vault.createFolder(folder)
+    const path = await p.sheetPath(title, folder + "/Сессии")
+    const meta = stringifyYaml({ tags: ["gurps/session"], "gm-from": start.value, "gm-to": end.value })
+    const body = report(epoch, range.start, range.end, rows, extra.value)
+    const saved = await p.app.vault.create(
+      path + ".md",
+      "---\n" + meta.trimEnd() + "\n---\n\n# " + title + "\n\n" + body
+    )
+    const leaf = p.app.workspace.getLeaf("tab")
+    await leaf.openFile(saved, { state: { mode: "source" } })
+  })
 }

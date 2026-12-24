@@ -1,3 +1,4 @@
+import { encounters } from "./encounter-ui"
 import { library } from "./library"
 import { showPlan } from "./planner"
 import { Menu, ItemView, Notice, TFile, TFolder, type WorkspaceLeaf } from "obsidian"
@@ -128,6 +129,7 @@ export class Sidebar extends ItemView {
     button(nav, "Карта мира", "map", () => void this.plugin.show())
     button(nav, "Доска мастера", "panels-top-left", () => void this.plugin.board())
     button(nav, "План кампании", "gantt-chart", () => void showPlan(this.plugin))
+    button(nav, "Встречи", "swords", () => encounters(this.plugin))
     button(nav, "Редактор листов", "book-user", () => sheetPicker(this.plugin))
     button(nav, "Библиотека", "library", () => library(this.plugin))
     button(nav, "Бросить кубики", "dices", () => this.plugin.dice())

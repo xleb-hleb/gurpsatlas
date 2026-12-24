@@ -736,3 +736,34 @@
 .ga-stage .ga-box { z-index:4 }
 .ga-layer button.ga-pin { z-index:1 }
 .ga-root .ga-instruments>span:empty { display:none }
+/* Encounter tables and map references */
+.ga-encounters,.ga-table-modal { width:min(94vw,690px); max-height:90vh }
+.ga-encounters .ga-tabs>button[aria-label="Закрыть"] { margin-left:auto }
+.ga-encounter-body,.ga-pack-members,.ga-table-rows,.ga-rolled { display:grid; gap:10px; min-width:0 }
+.ga-encounter-body .ga-tabs>select { flex:1 1 175px; min-width:0 }
+.ga-roll-bands { display:grid; grid-template-columns:repeat(16,minmax(0,1fr)); gap:3px; text-align:center }
+.ga-roll-bands span { padding:7px 0; border-radius:5px; background:var(--background-secondary); color:var(--text-faint); font-size:12px; font-weight:600 }
+.ga-roll-bands .has-result { color:var(--text-normal); background:color-mix(in srgb,#339a86 24%,var(--background-primary)) }
+.ga-table-rows,.ga-pack-members { max-height:43vh; overflow-y:auto; padding:2px }
+.ga-table-entry { display:grid; gap:10px; min-width:0; border:1px solid var(--background-modifier-border); border-radius:10px; padding:12px; background:var(--background-primary-alt); overflow-wrap:anywhere }
+.ga-rolled .ga-table-entry { border-left:3px solid #45a792 }
+.ga-rolled .ga-table-entry>button { justify-self:start; height:auto; padding:7px; white-space:normal; overflow-wrap:anywhere }
+.ga-table-entry summary { cursor:pointer; font-size:13px; color:var(--text-muted) }
+.ga-result-fields { display:grid; grid-template-columns:54px 54px minmax(0,1fr) minmax(0,1.8fr) 32px; align-items:end; gap:7px }
+.ga-result-fields input[type=number] { padding:4px }
+.ga-links-grid { margin-top:10px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+.ga-pack-members>div { display:grid; grid-template-columns:minmax(0,1fr) 128px; gap:10px; padding:8px; align-items:center; border-bottom:1px solid var(--background-modifier-border); overflow-wrap:anywhere }
+.ga-pack-members small { display:block; color:var(--text-muted); margin-top:4px }
+.ga-drop-hint { position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:6; display:flex; align-items:center; gap:9px; border-radius:10px; padding:7px 9px 7px 14px; color:#f6e2b9; background:#152637f5; box-shadow:0 4px 14px #0005; font-size:13px }
+.ga-stage.ga-placing { cursor:crosshair }
+.ga-place-focus { position:absolute; z-index:8; width:45px; height:45px; border-radius:50%; border:3px solid #ffdc72; box-shadow:0 0 0 2px #151c2d,0 0 18px #ffae29; pointer-events:none; transform:translate(-50%,-50%); animation:ga-place-pulse 1.2s ease-out 4 forwards }
+@keyframes ga-place-pulse { from {opacity:1; transform:translate(-50%,-50%) scale(.6)} to {opacity:0; transform:translate(-50%,-50%) scale(1.7)} }
+@media(prefers-reduced-motion:reduce){.ga-place-focus{animation:ga-place-fade 4s forwards}@keyframes ga-place-fade{0%,90%{opacity:1}100%{opacity:0}}}
+@media(max-width:570px){
+ .ga-result-fields {grid-template-columns:50px 50px minmax(0,1fr) 32px}
+ .ga-result-fields>label:nth-child(4) { grid-row:2; grid-column:1/-1 }
+ .ga-result-fields>button {grid-column:4;grid-row:1}
+ .ga-links-grid {grid-template-columns:1fr}
+ .ga-roll-bands {grid-template-columns:repeat(8,1fr)}
+}
+.ga-roll-bands .is-rolled { color:var(--text-on-accent); background:var(--interactive-accent); font-weight:700 }

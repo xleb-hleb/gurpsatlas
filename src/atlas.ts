@@ -1,3 +1,7 @@
+import { encounters, savePack, deploy, reserves } from "./encounter-ui"
+import type { Pack } from "./encounters"
+import type { Place } from "./places"
+import { placeDialog } from "./place-ui"
 import { tokenDiameter, snap } from "./geometry"
 import { Tactics } from "./tactics"
 import { adjustments, labels, order, sum, turnOf } from "./combat"
@@ -67,6 +71,9 @@ export class Atlas extends ItemView {
   private tactics: Tactics
   private battle = false
   private undoMove?: HTMLButtonElement
+  private placing?: Pack
+  private highlight?: Point
+  private placementHint?: HTMLElement
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -95,6 +102,51 @@ export class Atlas extends ItemView {
     this.observer?.disconnect()
   }
 
+  jumpToPlace(place: Place) {
+    const map = this.data.maps.find((m) => m.id === place.map)
+    if (!map) return void new Notice("Карта больше не существует")
+    const point = map.pins.find((pin) => pin.id === place.pin)?.point ?? place.point
+    this.cameras.set(map.id, { ...point, zoom: place.zoom })
+    this.highlight = point
+    this.visit(map.id)
+  }
+  choosePlacement(pack: Pack) {
+    if (!this.map) return void new Notice("Сначала создайте карту")
+    this.placing = pack
+    this.placementHint?.remove()
+    const hint = (this.placementHint = this.stage.createDiv({ cls: "ga-drop-hint" }))
+    hint.createSpan({ text: pack.name + " · выберите точку на карте" })
+    button(hint, "Отмена", "x", () => this.stopPlacement(), true)
+    this.stage.addClass("ga-placing")
+    this.stage.focus({ preventScroll: true })
+  }
+  private stopPlacement() {
+    this.placing = undefined
+    this.placementHint?.remove()
+    this.stage?.removeClass("ga-placing")
+  }
+  private drop(pack: Pack, point: Point) {
+    if (!this.map || !this.aspect) return void new Notice("Дождитесь загрузки изображения")
+    deploy(
+      this.plugin,
+      this.map,
+      pack,
+      point,
+      this.aspect,
+      (actors) => (this.selected = new Set(actors.map((a) => a.id)))
+    )
+  }
+  private openEncounters(map: Scene, point?: Point, tab: "tables" | "packs" = "tables") {
+    const group = map.actors.filter((a) => this.selected.has(a.id))
+    encounters(
+      this.plugin,
+      {
+        save: group.length ? () => savePack(this.plugin, map, group, this.aspect) : undefined,
+        drop: (pack) => (point ? this.drop(pack, point) : this.choosePlacement(pack))
+      },
+      tab
+    )
+  }
   private visit(id: string, push = true) {
     if (!this.data.maps.some((m) => m.id === id)) return void new Notice("Карта не найдена")
     if (push && this.map && this.map.id !== id) this.back.push(this.map.id)
@@ -208,6 +260,7 @@ export class Atlas extends ItemView {
   render() {
     this.observer?.disconnect()
     this.aspect = 0
+    this.stopPlacement()
     this.markers.clear()
     this.panel = undefined
     this.panelKey = ""
@@ -307,6 +360,33 @@ export class Atlas extends ItemView {
     const image = this.layer.createEl("img")
     image.draggable = false
     this.shade = this.layer.createDiv({ cls: "ga-night" })
+    button(bar, "Встречи", "swords", () => this.openEncounters(map))
+    if (map.waves?.length)
+      button(bar, "Подкрепление · " + map.waves.length, "users", () => reserves(this.plugin, map))
+    stage.addEventListener("keydown", (ev) => {
+      if (ev.key === "Escape") this.stopPlacement()
+    })
+    stage.addEventListener(
+      "pointerdown",
+      (ev) => {
+        if (
+          !this.placing ||
+          ev.button !== 0 ||
+          (ev.target as Element).closest("button,.ga-instruments,.ga-guide,.ga-drop-hint")
+        )
+          return
+        ev.preventDefault()
+        ev.stopImmediatePropagation()
+        const rect = stage.getBoundingClientRect()
+        const pt = this.point(ev.clientX - rect.left, ev.clientY - rect.top)
+        if (!this.aspect || pt.x < 0 || pt.y < 0 || pt.x > 1 || pt.y > 1)
+          return void new Notice("Выберите точку внутри карты")
+        const pack = this.placing
+        this.stopPlacement()
+        this.drop(pack, pt)
+      },
+      true
+    )
     this.tactics.mount(stage, bar, map, this.battle)
     const tools = stage.createDiv({ cls: "ga-tools" })
     button(tools, "Приблизить", "plus", () => this.zoom(1.5), true)
@@ -333,6 +413,12 @@ export class Atlas extends ItemView {
       this.observer.observe(stage)
       this.layout()
       this.populate(map)
+      if (this.highlight) {
+        const ring = this.layer.createDiv({ cls: "ga-place-focus" })
+        this.place(ring, this.highlight)
+        this.highlight = undefined
+        ring.onanimationend = () => ring.remove()
+      }
       this.interactions(map)
     }
     image.onerror = () => loading.setText("Изображение недоступно. Выберите файл в настройках карты.")
@@ -554,6 +640,12 @@ export class Atlas extends ItemView {
       if (group.length) {
         menu.addItem((i) =>
           i
+            .setTitle("Сохранить столкновение")
+            .setIcon("save")
+            .onClick(() => savePack(this.plugin, map, group, this.aspect))
+        )
+        menu.addItem((i) =>
+          i
             .setTitle("Перемещение · " + group.length)
             .setIcon("route")
             .onClick(() => this.move(group, target))
@@ -586,6 +678,31 @@ export class Atlas extends ItemView {
           .setTitle("Ссылка на карту или заметку")
           .setIcon("map-pin")
           .onClick(() => this.pin(map, target))
+      )
+      menu.addSeparator()
+      menu.addItem((i) =>
+        i
+          .setTitle("Встреча на 3d6")
+          .setIcon("dices")
+          .onClick(() => this.openEncounters(map, target))
+      )
+      menu.addItem((i) =>
+        i
+          .setTitle("Разместить столкновение")
+          .setIcon("swords")
+          .onClick(() => this.openEncounters(map, target, "packs"))
+      )
+      menu.addItem((i) =>
+        i
+          .setTitle("Ссылка на это место")
+          .setIcon("link")
+          .onClick(() =>
+            placeDialog(
+              this.plugin,
+              { map: map.id, point: target, zoom: Math.max(3, this.width / this.fit) },
+              map.name
+            )
+          )
       )
       menu.showAtMouseEvent(e)
     }
@@ -760,6 +877,18 @@ export class Atlas extends ItemView {
       el.oncontextmenu = (e) => {
         e.preventDefault()
         const menu = new Menu()
+        menu.addItem((i) =>
+          i
+            .setTitle("Ссылка на это место")
+            .setIcon("link")
+            .onClick(() =>
+              placeDialog(
+                this.plugin,
+                { map: map.id, pin: pin.id, point: pin.point, zoom: Math.max(3, this.width / this.fit) },
+                pin.name
+              )
+            )
+        )
         menu.addItem((i) => i.setTitle("Изменить метку").onClick(() => this.pin(map, pin.point, pin)))
         menu.addItem((i) =>
           i.setTitle("Удалить метку").onClick(() => {
