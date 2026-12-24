@@ -3,7 +3,8 @@
   "name": "GURPS Atlas",
   "version": "1.6.0",
   "minAppVersion": "1.8.0",
-  "description": "Листы GURPS, импорт GMentor и GCS, библиотека, карты, доска мастера и план кампании.",
-  "author": "GURPS Atlas",
+  "description": "Run GURPS campaigns with character sheets, interactive maps, turn tracking, dice rolls and a shared campaign timeline. The interface is in Russian.",
+  "author": "xleb-hleb",
+  "authorUrl": "https://github.com/xleb-hleb",
   "isDesktopOnly": true
 }

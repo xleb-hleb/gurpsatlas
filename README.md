@@ -1,72 +1,95 @@
 # GURPS Atlas
 
-Локальный стол мастера для Obsidian Desktop. Карты, персонажи, броски, доска боя и календарный план работают в одном хранилище. Сеть нужна для импорта по ссылке GMentor.
+**English** · [Русский](README.ru.md) · [Download the latest release](https://github.com/xleb-hleb/gurpsatlas/releases/latest)
 
-## Установка
+Run a GURPS campaign in Obsidian. Open a location from a note, move the party through town, zoom into a building and switch to combat. The map, character sheets, turn order and campaign calendar share one vault.
 
-1. Скопируйте `main.js`, `manifest.json` и `styles.css` в папку `.obsidian/plugins/gurps-atlas` внутри хранилища.
-2. В настройках Obsidian включите GURPS Atlas среди сторонних плагинов. После обновления выключите и снова включите плагин.
-3. Откройте «GURPS · Панель мастера» на левой ленте или найдите команду «Открыть панель мастера».
+**Obsidian Desktop 1.8.0 or later** · **Russian interface** · Free · [MIT](LICENSE)
 
-## Листы
+The English guide uses the Russian button labels you will see in the app.
 
-- «Создать лист» открывает редактор. Для быстрого создания в нужной папке выберите «Создать пустой лист GURPS» в контекстном меню папки.
-- В разделе «Параметры» укажите число или диапазон, например `8–12` для HP. Оставьте текущие HP и FP пустыми для полного запаса. Каждый созданный токен получит собственные значения.
-- На вкладке навыков задайте фиксированный уровень, зависимость от характеристики или сложность и очки. В разделе «Модификаторы» укажите влияние черты или предмета. Нажмите на название в листе, чтобы увидеть связи, и на число рядом с кубиком для проверки.
-- Кнопка папки создаёт группу в разделе. Вложенные папки создаются в строке родителя. Перемещайте записи кнопкой у строки или перетаскивайте в заголовок папки прямо в листе. Чтобы вернуть запись в корень, перетащите её на заголовок раздела. Удаление папки внутри листа переносит содержимое на уровень выше.
-- В боковом списке папки соответствуют каталогам хранилища. Создавайте их под заголовком «Персонажи». Меню «…» позволяет перемещать листы и отправлять их в локальную корзину `.trash`. Портрет и уже созданные токены остаются. Для переименования папок используйте проводник Obsidian.
+![Example town map with a tavern, a one-metre hex grid, four tokens and the campaign clock](docs/atlas.png)
 
-## План кампании
+## Install or update
 
-Создайте задание, сцену, улику, событие или заметку. Назовите сюжетную линию, задайте начало и при необходимости конец, привяжите карту и связанные заметки. Записи хранятся в папке «Кампания» с полями `gm-*` в свойствах Markdown. Откройте запись по названию для редактирования текста. Карандаш меняет параметры плана. Изменение заголовка в плане сохраняет исходное имя файла.
+1. Download `main.js`, `manifest.json` and `styles.css` from **Assets** in the [latest release](https://github.com/xleb-hleb/gurpsatlas/releases/latest).
+2. Create `.obsidian/plugins/gurps-atlas/` inside your vault and put all three files directly in that folder. If you use a custom configuration folder, substitute its name for `.obsidian`.
+3. Restart Obsidian. In **Settings → Community plugins**, enable community plugins and turn on **GURPS Atlas**.
+4. Click **GURPS · Панель мастера** in the left ribbon or run **Открыть панель мастера** in the command palette to open the GM sidebar.
 
-На шкале ромб обозначает момент, полоса — интервал. Нажатие на дату открывает создание события. Стрелки листают план, кнопка «Сейчас» возвращает к текущему моменту. Кнопка часов в строке переводит время карты и перемещает токены согласно их маршрутам. Даты в заметках абсолютные. Записи журнала доски привязаны к минутам от первого дня кампании.
+Before updating, back up your vault including its configuration folder. Disable the plugin, replace only the three release files and enable it again. **Keep `data.json`**. It stores maps, tokens, routes, the campaign clock, board cards, encounter tables and saved encounters.
 
-## Библиотека
+## Run your first scene
 
-«Библиотека → Новая подборка» сохраняет копию записей из местного листа, доступного по ссылке листа GMentor или JSON-файла GCS в папку «Библиотека GURPS». В редакторе откройте нужный раздел и выберите «Библиотека». Добавляйте записи кнопкой «+», затем сохраните лист. Зависимые навыки и черты добавляйте вместе с их основой.
+1. Choose **Создать лист** to create a character or **Импорт из GMentor** to import a viewable GMentor link. The import creates a standalone note in `Персонажи`.
+2. Choose **Карта мира → Создать карту**. Select your map image and enter its full width in kilometres. For a 40 m map, enter `0.04`.
+3. Right-click the map, select **Добавить жетон** and link the token to a sheet. To move a group, Ctrl-click the tokens, right-click the destination and choose **Перемещение**. Enter a speed in km/h and drag the time slider. All groups travel simultaneously.
+4. Choose **Бой** for rounds and turn order. Open **Доска мастера** for the GM board, current stats and log. Use **Кубики** to roll 1 to 100 six-sided dice with a modifier, or click a skill or attribute on a sheet for a 3d6 check.
 
-Импорт GCS рассчитан на современные файлы `.skl`, `.adq`, `.eqp`, `.spl` и разделы `.gcs`. Проверен на примерах [GCS Master Library](https://github.com/richardwilkes/gcs_master_library). Поддерживаются названия, группы, базовые формулы и простые значения по умолчанию. При отсутствии очков подставляется минимальная учебная стоимость. Условия, лимиты техник, модификаторы GCS и сложные правила требуют ручной проверки. Скрипты из описаний не исполняются. Полная база правил и тексты книг в поставку не входят.
+## Character sheets
 
-## Здания, жетоны и остановки времени · 1.6.0
+- Right-click a folder and choose **Создать пустой лист GURPS** to start a blank sheet there. You can also convert an empty note with **Превратить в лист GURPS**.
+- Under **Параметры**, enter a number or a range such as `8–12` for HP. Leave current HP and FP blank to start at full strength. Each token rolls its own values.
+- Set a fixed skill level, link it to an attribute or specify difficulty and points. Use **Модификаторы** for bonuses from traits and gear. Click an entry name to inspect its dependencies and the number by the die to roll.
+- Organize entries into nested folders within a section. Use the move button or drag an entry onto a folder heading. Drop it on the section heading to move it to the root. Removing a sheet folder moves its contents up one level.
+- Sidebar folders correspond to vault directories. Create them under **Персонажи** and rename them in the Obsidian file explorer. The **…** menu lets you move sheets or send them to the local `.trash` folder. Portraits and existing tokens remain.
+- Set folder colours with the palette button in the sidebar or the **…** menu inside a sheet. Pick a preset, a custom colour or **Без цвета** to clear it.
 
-- Выберите «Здание» и щёлкните по месту на карте или вызовите «Добавить здание» правой кнопкой мыши. Задайте ширину в метрах, вид снаружи и план первого этажа. Оба изображения можно выбрать из хранилища или загрузить с компьютера. Без внешнего изображения дом отмечен значком. Для каждого этажа можно выбрать готовую карту без зданий. Так можно собрать в одном доме старые планы, сохранив метки и жетоны.
-- Для входа щёлкните по значку дома или приблизьте карту над ним. По умолчанию вход происходит при масштабе ×3. Укажите 0 для входа только по клику. Внутри доступны этажи этого здания, кнопки «Добавить этаж» и «Выйти». Отдаление за пределы плана тоже возвращает наружу. Настроить этаж входа или перенести дом можно через контекстное меню значка. После удаления здания его планы остаются самостоятельными картами.
-- Просмотр планов не перемещает персонажей. Выделите группу и щёлкните правой кнопкой по дому → «Перевести выделенных». Внутри нажмите «Перевести жетоны» и выберите этаж или выход. После подтверждения сохраняются HP, FP и состояния, прежние маршруты снимаются. Перемотка часов не отменяет переход.
-- По умолчанию диаметр жетона равен одному гексу (1 м). На общем плане значок занимает минимум 16 пикселей, чтобы по нему было удобно попасть. Для увеличения выберите «Настроить жетон» → «Диаметр жетона» в контекстном меню.
-- Кнопка «Остановки времени» на шкале управляет паузами в обоих направлениях. Часы останавливаются на сроках заданий, сценах, событиях, прибытиях и при наибольшем сближении групп на одной карте. По умолчанию расстояние между центрами групп для встречи не превышает 1 м. Можно открыть сцену, остаться на месте или продолжить перемотку до следующего события либо выбранного времени.
-- В списке персонажей цвет папки задаётся кнопкой с палитрой, внутри листа — через «…» в строке папки. Можно выбрать образец, свой цвет или «Без цвета».
+## Campaign planner
 
-## Встречи, подкрепления и итоги · 1.5.0
+Open **План кампании** and add a quest, scene, clue, event, question or note. Set a storyline, start time, optional end time, map and related notes. The planner stores entries as Markdown files in `Кампания` with `gm-*` properties. Click a title to edit the note or the pencil to edit its schedule. Changing the title leaves the filename intact.
 
-- **Встречи → Таблицы 3d6.** Создайте таблицу и заполните диапазоны от 3 до 18. Результат с указанной местностью имеет приоритет над общей строкой. Для пропущенной суммы встречи нет. Например, для 3–18 назначьте спокойный переход, а для 8–12 в лесу — засаду. В строке можно выбрать заметку с описанием сцены, персонажа, добычу, шаблон столкновения и вложенную таблицу. Для каждой вложенной таблицы выполняется новый бросок. «Записать в журнал» сохраняет результат с игровым временем.
-- **Сохранённые столкновения.** Выделите группу, щёлкните правой кнопкой на свободном месте карты и выберите «Сохранить столкновение». Поставьте задержку 0 для первой группы и 1 для тех, кто должен появиться в начале следующего раунда. Шаблон хранит расстановку в метрах. Через «Встречи → Столкновения» выберите шаблон, нажмите «Разместить» и укажите точку. Из контекстного меню размещение происходит в выбранной точке. Новые экземпляры получают отдельные броски диапазонов из актуальных листов. Жетоны без листа сохраняют постоянные параметры. Если лист пропал или группа не помещается на карте, размещение отменяется целиком.
-- **Подкрепление.** Кнопка в атласе или на доске позволяет ввести ожидающую группу раньше срока или удалить волну. Задержка считается по полным переходам между раундами. До появления подкрепления не видно на карте, в окне игроков и в очереди.
-- **Итоги сессии.** На доске или в плане кампании выберите игровой интервал и при необходимости одну карту. В папке «Кампания/Сессии» появится новая редактируемая Markdown-заметка. В неё войдут датированные карточки, пересекающие интервал записи плана, задания и открытые вопросы. Пропущенные планы вынесены отдельно. Отменённые записи пропускаются. Для старой карточки можно указать текущее игровое время через «Изменить карточку». Вопросы можно оформить как запись «Вопрос», открытый флажок, строку со знаком вопроса или пункт раздела «Вопросы».
-- **Ссылка на точку.** Щёлкните правой кнопкой по месту или метке и выберите «Ссылка на это место». Задайте подпись и приближение, скопируйте Markdown-ссылку или добавьте её в выбранную заметку. В редакторе также доступна команда «Вставить ссылку на метку карты». При создании сцены в плане можно сразу выбрать метку. Ссылка открывает нужный этаж, центрирует камеру и подсвечивает точку. Если метку удалили, ссылка использует сохранённые координаты.
+Diamonds mark moments and bars show intervals. Click a date to create an event. Use the arrows to browse, **Сейчас** to return to the present and the clock on a row to move campaign time and tokens. Notes use calendar dates. The board log counts minutes from the first campaign day.
 
-## Бой и показ карты игрокам · 1.4.0
+## Library
 
-1. Укажите реальную ширину изображения в настройках карты. Например, для карты шириной 32 метра введите `0,032` км, а для этажа здания — `32` м. Выберите «Бой». У соседних гексов расстояние между центрами 1 м. При отдалении метка внизу показывает новый шаг сетки, например 2, 5 или 10 м. У каждого этажа свои настройки.
-2. Выберите жетон или группу с Ctrl, Shift либо рамкой с Shift. Потяните жетон левой кнопкой. Магнит включает привязку к центрам метровых гексов, Alt временно её снимает. У группы сохраняется строй. Стрелка отмены справа возвращает последнее перетаскивание. Ранее пройденный путь сохраняется, замена будущего маршрута требует подтверждения.
-3. «Начать бой» и «Следующий ход» двигают общую очередь атласа и доски. Внизу виден раунд и порядок ходов. Нажатие на имя выбирает участника без пропуска ходов. Боевые раунды не перематывают часы путешествий. «Карта» возвращает обычную шкалу времени.
-4. «Манёвр» меняет действие, позу и состояния выбранного жетона. Манёвр сбрасывается в начале следующего хода владельца. Сроки временных эффектов уменьшаются тогда же. Пустой срок сохраняет эффект до ручного снятия. Состояния служат подсказками мастеру, числовые поправки задаются отдельно.
-5. «Поправки» задают для текущей карты освещение, расстояние, укрытие и ранения. Отключайте их галочками. В групповой проверке можно временно поменять значения. Без выделения проверяются все жетоны. Отсутствующий навык отмечается отдельно. При включённых поправках проверка из листа ждёт подтверждения.
-6. Выделите цель и откройте «Попадание». Выберите зону, тип урона и DR. Введите результат или бросьте кубики, проверьте расчёт, затем примените его к HP экземпляра. Можно отменить последний удар, пока HP не изменены другим действием. Это расчёт травмы после подтверждённого попадания для обычного человека. Делители брони, особые свойства и вторичные эффекты учитываются вручную.
-7. Линейку, радиус и сектор обзора тяните от точки или самого жетона. Для радиуса и сектора после отпускания мыши доступен точный ввод метров. Сектор и круг следуют за жетоном. Esc очищает инструмент.
-8. В меню «Игроки» откройте отдельное окно Obsidian для второго экрана. Новая карта полностью закрыта. Выберите «Открыть область», проставьте вершины и замкните контур кнопкой, Enter или правой кнопкой. Скрытие работает так же. Можно отменить последнее изменение маски. Окно следует за центром и масштабом карты мастера. Карта запоминает открытые области. Замена изображения сбрасывает маску.
-9. Подписи меток скрыты, пока мастер не разрешит их показ. Жетоны в открытых областях видны, если мастер не скрыл их через контекстное меню. Содержимое заметок, HP и маршруты не выводятся. Для демонстрации выбирайте только это окно. Это локальное представление в том же хранилище, без разграничения прав доступа.
+Choose **Библиотека → Новая подборка** to copy entries from a local sheet, a viewable GMentor link or a GCS JSON file into `Библиотека GURPS`. In the sheet editor, open the relevant section, choose **Библиотека**, add items with **+** and save. Include the skills or traits that other entries rely on.
 
-## Карта и доска
+The importer supports modern `.skl`, `.adq`, `.eqp`, `.spl` files and sections of `.gcs` files. It has been tested with examples from the [GCS Master Library](https://github.com/richardwilkes/gcs_master_library). It reads names, groups, basic formulas and simple defaults. Missing point values use the minimum training cost. Review conditions, technique limits, complex rules and GCS modifiers manually. Scripts in descriptions do not run. Rulebooks and a full rules database are outside the distribution.
 
-Добавьте изображение из хранилища и задайте его ширину в километрах. Через контекстное меню добавляйте токены и ссылки на карты или заметки. Выделите токены и задайте перемещение через правую кнопку мыши. Перемотка игрового времени показывает положение групп одновременно. На доске доступны очерёдность хода, текущие параметры экземпляров и журнал.
+## Buildings, tokens and travel
 
-Храните резервную копию всего хранилища, включая `.obsidian/plugins/gurps-atlas/data.json`. В этом файле находятся карты, токены, время, карточки доски, таблицы встреч и шаблоны столкновений. Для обновления достаточно заменить три файла установки.
+![Tavern floor plan showing the building's own floor selector and token transfer controls](docs/floor.png)
 
-## Разработка
+- **Place a building.** Choose **Здание** and click the map or right-click and choose **Добавить здание**. Enter its width in metres. Pick an exterior and a first-floor image from the vault or your computer. An icon marks a building without an exterior image. You can reuse existing maps without buildings as floors, preserving their pins and tokens.
+- **Explore.** Click the house icon or zoom in over it. The default threshold is 3×. Set it to 0 for click-only entry. Inside, switch floors, add one with **Добавить этаж**, or leave with **Выйти** or by zooming out. Right-click the house to move it or set the entrance floor. Removing a building leaves its floors as separate maps.
+- **Transfer tokens.** Browsing floors leaves characters in place. Select tokens, right-click the house and choose **Перевести выделенных**. Inside, choose **Перевести жетоны** and a floor or exit. Confirming preserves HP, FP and conditions and clears previous routes. Rewinding time cannot undo transfers.
+- **Size tokens.** The default diameter is one hex (1 m), with a 16-pixel minimum at distant zoom levels. Right-click a token and choose **Настроить жетон → Диаметр жетона** for larger sizes.
+- **Pause time.** Use **Остановки времени** to control pauses in either direction. The clock stops at quest deadlines, scenes, events, arrivals and the closest approach of groups on the same map. The default meeting distance is 1 m between group centres. Open the scene, stay at the stop or continue towards your original destination.
 
-Нужны Node.js 24 и npm. Выполните `npm ci`, затем `npm test` и `npm run build`. Сборка проверяет TypeScript и создаёт `main.js`.
+## Encounters, reinforcements and session notes
 
-[Предложения по развитию доски мастера](ROADMAP.md)
+- **Encounter tables.** Under **Встречи → Таблицы 3d6**, assign outcomes to totals from 3 to 18. Terrain-specific rows take priority. For example, set 3–18 to safe travel and 8–12 in a forest to an ambush. Gaps mean no encounter. Link rows to scenes, characters, loot, saved encounters or nested tables. Each nested table rolls again. **Записать в журнал** logs the result at the current game time.
+- **Saved encounters.** Select a group, right-click empty space and choose **Сохранить столкновение**. Set a delay of 0 for the initial group and 1 for the next round. The template stores the formation in metres. Choose **Встречи → Столкновения → Разместить** and click a location. Linked sheets roll fresh values, while unlinked tokens retain fixed stats. Placement stops if a sheet is missing or the group cannot fit.
+- **Reinforcements.** Use the atlas or board to deploy a waiting wave early or remove it. Delays count full round transitions. Waiting actors stay off the map, player display and turn list until they arrive.
+- **Session notes.** Select **Итоги сессии** on the board or in the planner. Choose a time range and optionally a map. The new Markdown note in `Кампания/Сессии` includes dated cards, overlapping plans, quests and open questions. Missed plans appear separately and cancelled entries are skipped. You can timestamp old cards with **Изменить карточку**. Record questions as **Вопрос** entries, unchecked tasks, lines ending in a question mark or items under **Вопросы**.
+- **Map links.** Right-click a location or pin and choose **Ссылка на это место**. Set a caption and zoom, then copy the Markdown link or append it to a note. You can also run **Вставить ссылку на метку карты** in the editor or pick a pin when planning a scene. Links open the floor, centre the view and highlight the spot. Saved coordinates provide a fallback if the pin is gone.
 
-Неофициальный инструмент. GURPS — товарный знак Steve Jackson Games. Проект не связан с издателем, GMentor или разработчиками GCS.
+## Combat and player display
+
+1. Set the image width in kilometres for a map or metres for a building floor. Choose **Бой**. Adjacent hex centres are 1 m apart. Zooming out groups hexes into larger steps shown on the toolbar. Each floor has its own settings.
+2. Select a token, Ctrl-click or Shift-click several, or Shift-drag a selection box. Drag tokens to move them in formation. The magnet snaps to one-metre hex centres. Hold Alt to bypass snapping. Use the undo arrow to reverse the last drag. Replacing a planned route requires confirmation and keeps the travelled portion.
+3. **Начать бой** and **Следующий ход** advance the turn order shared with the board. Click a name to select a participant without skipping turns. Combat rounds leave travel time unchanged. Choose **Карта** to restore the timeline.
+4. **Манёвр** sets the action, posture and conditions. Manoeuvres reset and temporary effects count down at the start of the owner's next turn. Leave the duration blank for manual removal. Set numerical modifiers separately.
+5. Under **Поправки**, toggle lighting, distance, cover and wound modifiers. Override them for a group check. With no selection, the check includes all tokens and flags missing skills. Sheet checks ask for confirmation when modifiers apply.
+6. Select a target and open **Попадание**. Choose hit location, damage type and DR. Enter damage or roll it, review the calculation and apply it to the token's HP. You can undo the last hit until HP changes again. This estimates injury for an ordinary human after a confirmed hit. Handle armour divisors, special traits and secondary effects manually.
+7. Drag the ruler, radius or field of view from a point or token. Enter an exact radius or sector length after releasing the mouse. Circles and sectors follow their token. Press Esc to clear the tool.
+8. Under **Игроки**, open a separate Obsidian window on a second screen. New maps start covered. Choose **Открыть область**, place vertices and close the polygon with the button, Enter or right-click. Hiding works the same way. You can undo the last mask change. The window follows the GM camera. Each map remembers its revealed areas until the image is replaced.
+9. Pin labels require GM approval. Tokens in revealed areas are visible unless hidden through their context menu. Notes, HP and routes stay out of the player window. Share only that window. It uses the same vault and provides no separate access control.
+
+## Data and privacy
+
+- Core features work offline without an account or payment. The plugin collects no telemetry. Campaign data, notes, images and library entries stay in the vault.
+- Only a GMentor sheet or library import makes an HTTPS request to the service specified by your link (`mentor.gurps.ru`, `gurps.gmentor.ru`, `gmentor.ru` or `www.gmentor.ru`). The request includes the character ID. Imported sheets include a link to the original character. Check that link before sharing the note.
+- The file picker reads map images and GCS or JSON files you select outside the vault. Imported images are copied into `Карты`. GCS entries become a local collection. The plugin does not upload vault contents to GMentor.
+- Location links include the vault name, map ID and coordinates.
+
+## Development
+
+Use Node.js 24 and npm. Run `npm ci`, `npm test` and `npm run build`. The build type-checks TypeScript and generates `main.js`.
+
+[Roadmap in Russian](ROADMAP.md) · [Report an issue](https://github.com/xleb-hleb/gurpsatlas/issues)
+
+## License
+
+The plugin code is available under the [MIT License](LICENSE). GURPS is a trademark of Steve Jackson Games. This unofficial project is independent of Steve Jackson Games, GMentor and the GCS developers.

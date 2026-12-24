@@ -2,6 +2,7 @@
   "name": "gurps-atlas",
   "version": "1.6.0",
   "private": true,
+  "license": "MIT",
   "scripts": {
     "build": "tsc --noEmit && esbuild src/main.ts --bundle --platform=browser --target=chrome120 --format=cjs --external:obsidian --outfile=main.js",
     "test": "node --experimental-strip-types --test tests/*.mjs"
