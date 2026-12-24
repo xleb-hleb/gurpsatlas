@@ -24,162 +24,424 @@ __export(main_exports, {
 });
 module.exports = __toCommonJS(main_exports);
 
-// src/library.ts
-var import_obsidian2 = require("obsidian");
-
-// src/ui.ts
+// src/audience.ts
 var import_obsidian = require("obsidian");
-function button(parent, title, icon2, action, compact = false) {
-  const b = parent.createEl("button", { type: "button", attr: { "aria-label": title, title } });
-  if (icon2) (0, import_obsidian.setIcon)(b.createSpan({ cls: "ga-symbol" }), icon2);
-  if (!compact) b.createSpan({ text: title });
-  b.type = "button";
-  b.onclick = (event) => {
-    event.preventDefault();
-    action();
+
+// src/model.ts
+function localDate() {
+  const now = /* @__PURE__ */ new Date();
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())).toISOString().slice(0, 10);
+}
+function calendarDate(epoch, days) {
+  const date = /* @__PURE__ */ new Date(epoch + "T00:00:00Z");
+  if (!Number.isFinite(date.getTime()) || date.toISOString().split("T")[0] !== epoch)
+    throw Error("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0434\u0430\u0442\u0443");
+  date.setUTCDate(date.getUTCDate() + days);
+  if (!Number.isFinite(date.getTime())) throw Error("\u0414\u0430\u0442\u0430 \u0432\u044B\u0445\u043E\u0434\u0438\u0442 \u0437\u0430 \u043F\u0440\u0435\u0434\u0435\u043B\u044B \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044F");
+  return date.toISOString().split("T")[0];
+}
+function stamp(data, minute = data.minute, seconds = true) {
+  if (minute > 9e10) return clock(minute, seconds);
+  const date = calendarDate(data.epoch ?? localDate(), Math.floor(minute / 1440));
+  const display = date.replace(/^(\d+)-(\d\d)-(\d\d)$/, "$3.$2.$1");
+  return display + " \xB7 " + clock(minute, seconds).split(" \xB7 ")[1];
+}
+function clamp(n, min, max) {
+  return Math.max(min, Math.min(max, n));
+}
+function position(actor, minute) {
+  let point = actor.origin;
+  for (const leg of actor.legs) {
+    if (minute < leg.start) break;
+    if (minute < leg.end) {
+      const t = (minute - leg.start) / (leg.end - leg.start);
+      return { x: leg.from.x + (leg.to.x - leg.from.x) * t, y: leg.from.y + (leg.to.y - leg.from.y) * t };
+    }
+    point = leg.to;
+  }
+  return point;
+}
+function stopAt(actor, minute) {
+  const here = position(actor, minute);
+  actor.legs = actor.legs.filter((leg) => leg.start < minute);
+  const last = actor.legs.at(-1);
+  if (last && last.end > minute) {
+    last.to = here;
+    last.end = minute;
+  }
+}
+function plan(actors, destination, minute, widthKm, aspect) {
+  const starts = actors.map((actor) => position(actor, minute));
+  function displacement(axis) {
+    const values = starts.map((p) => p[axis]);
+    const center = values.reduce((sum2, v) => sum2 + v, 0) / values.length;
+    return clamp(destination[axis] - center, -Math.min(...values), 1 - Math.max(...values));
+  }
+  const dx = displacement("x");
+  const dy = displacement("y");
+  const km = Math.hypot(dx, dy / aspect) * widthKm;
+  return {
+    km,
+    apply(speed) {
+      if (!(km > 0 && speed > 0 && Number.isFinite(speed))) throw Error("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u0438 \u0440\u0430\u0441\u0441\u0442\u043E\u044F\u043D\u0438\u0435");
+      const end = minute + 60 * km / speed;
+      actors.forEach((actor, i) => {
+        stopAt(actor, minute);
+        const from = starts[i];
+        actor.legs.push({ start: minute, end, from, to: { x: from.x + dx, y: from.y + dy } });
+      });
+      return end;
+    }
   };
-  return b;
 }
-var imageType = /\.(svg|png|jpe?g|webp|gif|bmp|avif)$/i;
-function imageChoices(app) {
-  return app.vault.getFiles().filter((f) => imageType.test(f.path)).sort((a, b) => a.path.localeCompare(b.path)).map((f) => [f.path, f.path]);
+function clock(minute, seconds = false) {
+  const ticks = Math.floor(minute * 60 + 1e-6);
+  const value = Math.floor(ticks / 60);
+  const digits = (n) => String(n).padStart(2, "0");
+  const time = digits(Math.floor(value / 60) % 24) + ":" + digits(value % 60);
+  return "\u0414\u0435\u043D\u044C " + (1 + Math.floor(value / 1440)) + " \xB7 " + time + (seconds ? ":" + digits(ticks % 60) : "");
 }
-function select(parent, options2, value) {
-  const control = parent.createEl("select");
-  for (const [value2, text] of options2) control.createEl("option", { value: value2, text });
-  control.value = value;
-  return control;
+function arrival(minute) {
+  return Math.ceil(minute * 60 - 1e-6) / 60;
 }
-function asNumber(input, min = -1e4, max = 1e4, integer = true) {
-  const n = Number(input.value.trim().replace(",", "."));
-  if (!input.value.trim() || !Number.isFinite(n) || n < min || n > max || integer && !Number.isInteger(n)) {
-    input.focus();
-    throw Error("\u0412\u0432\u0435\u0434\u0438\u0442\u0435 " + (integer ? "\u0446\u0435\u043B\u043E\u0435 " : "") + "\u0447\u0438\u0441\u043B\u043E \u043E\u0442 " + min + " \u0434\u043E " + max);
-  }
-  return n;
+function travelTime(minutes) {
+  const seconds = Math.max(1, Math.ceil(minutes * 60 - 1e-6));
+  const units = [
+    [Math.floor(seconds / 86400), "\u0434\u043D."],
+    [Math.floor(seconds / 3600) % 24, "\u0447"],
+    [Math.floor(seconds / 60) % 60, "\u043C\u0438\u043D"],
+    [seconds % 60, "\u0441"]
+  ];
+  return units.filter(([n]) => n).map((pair) => pair.join(" ")).join(" ");
 }
-var Dialog = class extends import_obsidian.Modal {
-  form;
-  constructor(app, title) {
-    super(app);
-    this.setTitle(title);
-    this.form = this.contentEl.createEl("form", { cls: "ga-form" });
+function darkness(minute) {
+  return 0.54 * clamp(0.5 + 1.65 * Math.cos(minute * Math.PI / 720), 0, 1);
+}
+function check(total, target) {
+  if (total <= 4 || total === 5 && target >= 15 || total === 6 && target >= 16) return "\u041A\u0440\u0438\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0443\u0441\u043F\u0435\u0445";
+  if (total === 18 || total === 17 && target <= 15 || total >= target + 10) return "\u041A\u0440\u0438\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043F\u0440\u043E\u0432\u0430\u043B";
+  if (total >= 17 || total > target) return "\u041F\u0440\u043E\u0432\u0430\u043B";
+  return "\u0423\u0441\u043F\u0435\u0445";
+}
+function roll(count, modifier, target) {
+  if (!Number.isInteger(count) || count < 1 || count > 100 || !Number.isSafeInteger(modifier))
+    throw Error("\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043E\u0442 1 \u0434\u043E 100 \u043A\u0443\u0431\u0438\u043A\u043E\u0432 \u0438 \u0446\u0435\u043B\u0443\u044E \u043F\u043E\u043F\u0440\u0430\u0432\u043A\u0443");
+  const dice = Array.from({ length: count }, () => 1 + Math.floor(6 * Math.random()));
+  const sum2 = dice.reduce((a, b) => a + b, 0);
+  const sign2 = modifier ? (modifier > 0 ? "+" : "") + modifier : "";
+  const faces = "[" + dice.join(" \xB7 ") + "]";
+  if (target === void 0) return `${count}d6${sign2}  ${faces} = ${sum2 + modifier}`;
+  const level = target + modifier;
+  return `${faces} = ${sum2} \u043F\u0440\u043E\u0442\u0438\u0432 ${level} \xB7 ${check(sum2, level)}`;
+}
+
+// src/geometry.ts
+function frame(w, h, aspect, camera) {
+  const width = Math.min(w, h * aspect) * camera.zoom, height = width / aspect;
+  return { width, height, left: w / 2 - camera.x * width, top: h / 2 - camera.y * height };
+}
+function project(f, p) {
+  return { x: f.left + f.width * p.x, y: f.top + f.height * p.y };
+}
+function metres(a, b, widthKm, aspect) {
+  return Math.hypot(b.x - a.x, (b.y - a.y) / aspect) * widthKm * 1e3;
+}
+function tokenDiameter(pixels) {
+  return pixels < 8 ? 32 : Math.min(46, Math.max(18, Math.round(pixels * 0.86)));
+}
+function scaleStep(pxPerMetre) {
+  if (pxPerMetre >= 14) return 1;
+  const power = 10 ** Math.floor(Math.log10(14 / pxPerMetre));
+  return [1, 2, 5, 10].find((n) => n * power * pxPerMetre >= 14) * power;
+}
+var rowHeight = Math.sqrt(3) / 2;
+function snap(p, widthKm, aspect) {
+  const w = widthKm * 1e3, h = w / aspect, x = p.x * w, y = p.y * h;
+  let best = Infinity, result = p;
+  const closest = Math.round(y / rowHeight);
+  for (let row = closest - 1; row <= closest + 1; row++) {
+    const offset = row % 2 / 2;
+    const cx = Math.round(x - offset) + offset, cy = row * rowHeight;
+    const dist = Math.hypot(cx - x, cy - y);
+    if (dist < best && cx >= 0 && cx <= w && cy >= 0 && cy <= h) {
+      best = dist;
+      result = { x: cx / w, y: cy / h };
+    }
   }
-  label(name) {
-    const row = this.form.createEl("label");
-    row.createSpan({ text: name });
-    return row;
+  return result;
+}
+function groupDelta(points, delta) {
+  function axis(key) {
+    const values = points.map((p) => p[key]);
+    return Math.max(-Math.min(...values), Math.min(1 - Math.max(...values), delta[key]));
   }
-  input(name, value = "", hint = "") {
-    return this.label(name).createEl("input", { type: "text", value, placeholder: hint });
+  return { x: axis("x"), y: axis("y") };
+}
+function inside(p, points) {
+  let hit = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i], b = points[j];
+    if (a.y > p.y !== b.y > p.y && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) hit = !hit;
   }
-  pick(name, options2, value = "") {
-    return select(this.label(name), options2, value);
+  return hit;
+}
+function visible(p, mask) {
+  for (let i = mask.length - 1; i >= 0; i--) if (inside(p, mask[i].points)) return mask[i].reveal;
+  return false;
+}
+var whole = [
+  { x: 0, y: 0 },
+  { x: 1, y: 0 },
+  { x: 1, y: 1 },
+  { x: 0, y: 1 }
+];
+
+// src/overlay.ts
+function canvasContext(canvas, w, h) {
+  const ratio = Math.min(2, canvas.ownerDocument.defaultView?.devicePixelRatio ?? 1);
+  const width = Math.round(w * ratio), height = Math.round(h * ratio);
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
   }
-  help(text) {
-    return this.form.createDiv({ cls: "ga-hint", text });
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  return ctx;
+}
+function grid(ctx, f, map) {
+  const scale = f.width / (map.widthKm * 1e3), step = scaleStep(scale);
+  const dx = step * scale, dy = dx * rowHeight, r = dx / Math.sqrt(3);
+  const w = ctx.canvas.clientWidth, h = ctx.canvas.clientHeight;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(f.left, f.top, f.width, f.height);
+  ctx.clip();
+  ctx.beginPath();
+  const start = Math.max(0, Math.floor(-f.top / dy) - 1), end = Math.ceil((Math.min(h, f.top + f.height) - f.top) / dy) + 1;
+  const first = Math.max(-1, Math.floor(-f.left / dx) - 1), last = Math.ceil((Math.min(w, f.left + f.width) - f.left) / dx) + 1;
+  for (let row = start; row <= end; row++) {
+    const y = f.top + row * dy;
+    for (let col = first; col <= last; col++) {
+      const x = f.left + (col + row % 2 / 2) * dx;
+      ctx.moveTo(x - dx / 2, y + r / 2);
+      ctx.lineTo(x - dx / 2, y - r / 2);
+      ctx.lineTo(x, y - r);
+      ctx.lineTo(x + dx / 2, y - r / 2);
+    }
   }
-  submit(title, action, danger = false) {
-    const footer = this.form.createDiv({ cls: "ga-actions" });
-    button(footer, "\u041E\u0442\u043C\u0435\u043D\u0430", "", () => this.close());
-    const submit = footer.createEl("button", {
-      text: title,
-      type: "submit",
-      cls: danger ? "mod-warning" : "mod-cta"
-    });
-    submit.type = "submit";
-    this.form.onsubmit = async (e) => {
-      e.preventDefault();
-      if (submit.disabled || e.submitter && e.submitter !== submit) return;
-      submit.disabled = true;
-      try {
-        await action();
-        this.close();
-      } catch (e2) {
-        new import_obsidian.Notice(e2 instanceof Error ? e2.message : String(e2));
-        submit.disabled = false;
-      }
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(0,10,20,.32)";
+  ctx.stroke();
+  ctx.lineWidth = 0.85;
+  ctx.strokeStyle = "rgba(248,246,226,.58)";
+  ctx.stroke();
+  ctx.restore();
+  return step;
+}
+function path(ctx, f, points) {
+  ctx.beginPath();
+  for (const [i, p] of points.entries()) {
+    const { x, y } = project(f, p);
+    if (i) ctx.lineTo(x, y);
+    else ctx.moveTo(x, y);
+  }
+  ctx.closePath();
+}
+function fog(ctx, f, mask, opacity) {
+  ctx.save();
+  ctx.fillStyle = "rgba(5,10,18," + opacity + ")";
+  ctx.fillRect(f.left, f.top, f.width, f.height);
+  for (const patch of mask) {
+    path(ctx, f, patch.points);
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fill("evenodd");
+    if (!patch.reveal) {
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fill("evenodd");
+    }
+  }
+  ctx.restore();
+}
+function draft(ctx, f, points, show) {
+  ctx.save();
+  ctx.strokeStyle = show ? "#7af5ce" : "#ff896f";
+  ctx.fillStyle = show ? "#7af5ce33" : "#ff896f33";
+  path(ctx, f, points);
+  ctx.fill("evenodd");
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = ctx.strokeStyle;
+  for (const pt of points) {
+    const { x, y } = project(f, pt);
+    ctx.beginPath();
+    ctx.arc(x, y, 4, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+var lengthLabel = (m) => m < 1e3 ? +m.toFixed(2) + " \u043C" : +(m / 1e3).toFixed(3) + " \u043A\u043C";
+function measure(ctx, f, map, mark) {
+  const a = project(f, mark.from), b = project(f, mark.to), r = Math.hypot(b.x - a.x, b.y - a.y);
+  const theta = Math.atan2(b.y - a.y, b.x - a.x);
+  const half = (mark.angle ?? 120) * Math.PI / 360;
+  const value = metres(mark.from, mark.to, map.widthKm, f.width / f.height);
+  ctx.save();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "#ffdb87";
+  ctx.fillStyle = "#ffbc432b";
+  ctx.shadowColor = "#12171e";
+  ctx.shadowBlur = 3;
+  ctx.beginPath();
+  if (mark.kind === "cone") {
+    ctx.moveTo(a.x, a.y);
+    ctx.arc(a.x, a.y, r, theta - half, theta + half);
+    ctx.closePath();
+  } else if (mark.kind === "radius") ctx.arc(a.x, a.y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y);
+  ctx.lineTo(b.x, b.y);
+  ctx.stroke();
+  ctx.fillStyle = "#ffdb87";
+  for (const pt of [a, b]) {
+    ctx.beginPath();
+    ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const caption = (mark.kind === "radius" ? "R \xB7 " : mark.kind === "cone" ? (mark.angle ?? 120) + "\xB0 \xB7 " : "") + lengthLabel(value);
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  const w = ctx.measureText(caption).width + 18;
+  const x = Math.max(0, Math.min(ctx.canvas.clientWidth - w, b.x + 9)), y = Math.max(1, Math.min(ctx.canvas.clientHeight - 27, b.y - 32));
+  ctx.fillStyle = "#14232d";
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, 26, 6);
+  ctx.fill();
+  ctx.fillStyle = "#ffdb87";
+  ctx.fillText(caption, x + 9, y + 18);
+  ctx.restore();
+}
+
+// src/audience.ts
+var AUDIENCE = "gurps-audience";
+function registerAudience(p) {
+  p.registerView(AUDIENCE, (leaf) => new Audience(leaf, p));
+}
+function audience(p) {
+  return p.app.workspace.getLeavesOfType(AUDIENCE);
+}
+async function showAudience(p) {
+  const ws = p.app.workspace;
+  let leaf = audience(p)[0];
+  if (!leaf) {
+    leaf = ws.openPopoutLeaf();
+    await leaf.setViewState({ type: AUDIENCE, active: true });
+  }
+  await ws.revealLeaf(leaf);
+}
+function syncAudience(p, map, camera) {
+  for (const leaf of audience(p)) {
+    if (leaf.view instanceof Audience) leaf.view.draw(map, camera);
+  }
+}
+var Audience = class extends import_obsidian.ItemView {
+  constructor(leaf, p) {
+    super(leaf);
+    this.p = p;
+  }
+  p;
+  canvas;
+  mask;
+  image;
+  key = "";
+  camera = { x: 0.5, y: 0.5, zoom: 1 };
+  observer;
+  getDisplayText() {
+    return "\u041A\u0430\u0440\u0442\u0430 \u0434\u043B\u044F \u0438\u0433\u0440\u043E\u043A\u043E\u0432";
+  }
+  getViewType() {
+    return AUDIENCE;
+  }
+  getIcon() {
+    return "monitor";
+  }
+  async onOpen() {
+    const root = this.contentEl;
+    root.empty();
+    root.addClass("ga-audience");
+    this.canvas = root.createEl("canvas");
+    this.mask = root.ownerDocument.createElement("canvas");
+    this.observer = new ResizeObserver(() => this.draw());
+    this.observer.observe(root);
+    this.draw();
+  }
+  async onClose() {
+    this.observer?.disconnect();
+    if (this.image) this.image.onload = null;
+  }
+  draw(scene, camera) {
+    if (!this.canvas) return;
+    const p = this.p, root = this.contentEl, w = root.clientWidth, h = root.clientHeight;
+    const ctx = canvasContext(this.canvas, w, h);
+    if (!w || !h) return;
+    const map = p.data.maps.find((m) => m.id === p.data.current);
+    if (!map) return;
+    const key = map.id + "|" + map.image;
+    if (this.key !== key) {
+      this.key = key;
+      this.camera = { x: 0.5, y: 0.5, zoom: 1 };
+      const file = p.app.vault.getFileByPath(map.image);
+      const img2 = this.image = root.ownerDocument.createElement("img");
+      img2.onload = () => {
+        if (this.image === img2) this.draw();
+      };
+      if (file) img2.src = p.app.vault.getResourcePath(file);
+    }
+    if (scene === map && camera) this.camera = camera;
+    const img = this.image;
+    const patches = map.sight?.mask ?? [];
+    if (!img?.naturalWidth || !patches.length) return;
+    const f = frame(w, h, img.naturalWidth / img.naturalHeight, this.camera);
+    const mask = canvasContext(this.mask, w, h);
+    fog(mask, f, patches, 1);
+    ctx.drawImage(img, f.left, f.top, f.width, f.height);
+    ctx.fillStyle = "rgba(4,9,25," + darkness(p.data.minute) + ")";
+    ctx.fillRect(f.left, f.top, f.width, f.height);
+    if (map.sight?.grid) grid(ctx, f, map);
+    ctx.drawImage(this.mask, 0, 0, w, h);
+    ctx.font = "600 13px Segoe UI, sans-serif";
+    ctx.textAlign = "center";
+    const label2 = (title, x, y) => {
+      const width = ctx.measureText(title).width + 16;
+      ctx.fillStyle = "#10191fef";
+      ctx.fillRect(x - width / 2, y - 14, width, 21);
+      ctx.fillStyle = "white";
+      ctx.fillText(title, x, y);
     };
-    this.open();
+    for (const pin of map.pins) {
+      if (!pin.public || !visible(pin.point, patches)) continue;
+      const { x, y } = project(f, pin.point);
+      label2(pin.name, x, y);
+    }
+    for (const actor of map.actors) {
+      const at = position(actor, p.data.minute);
+      if (actor.secret || !visible(at, patches)) continue;
+      const { x, y } = project(f, at);
+      const radius = tokenDiameter(f.width / (map.widthKm * 1e3)) / 2;
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, 2 * Math.PI);
+      ctx.fillStyle = "#14232d";
+      ctx.fill();
+      ctx.strokeStyle = { player: "#38cdbc", npc: "#efb353", enemy: "#fa6d68" }[actor.kind];
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = "white";
+      ctx.fillText(actor.name.slice(0, 1), x, y + 5);
+      label2(actor.name, x, y + radius + 18);
+    }
   }
 };
-function confirmAction(app, message, action) {
-  const dialog = new Dialog(app, "\u041F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0438\u0435");
-  dialog.help(message);
-  dialog.submit("\u0423\u0434\u0430\u043B\u0438\u0442\u044C", action, true);
-}
-
-// src/folders.ts
-function layout(s, key) {
-  return (s.organization ??= {})[key] ??= { folders: [], slots: [] };
-}
-function labels(s, key) {
-  if (key === "\u0427\u0435\u0440\u0442\u044B") return [...s.traits];
-  if (key === "\u0421\u043D\u0430\u0440\u044F\u0436\u0435\u043D\u0438\u0435") return [...s.gear];
-  if (key === "\u041C\u043E\u0434\u0438\u0444\u0438\u043A\u0430\u0442\u043E\u0440\u044B") return s.effects.map((e) => e.source + " \u2192 " + e.target);
-  return s.lists[key].map((e) => e.name);
-}
-function syncFolders(s, save) {
-  for (const key of Object.keys(s.organization ?? {})) {
-    const tree = layout(s, key);
-    const names = labels(s, key);
-    if (save) {
-      tree.labels = names;
-      continue;
-    }
-    if (tree.labels) {
-      const ids = /* @__PURE__ */ new Map();
-      tree.labels.forEach((name, i) => {
-        if (!ids.has(name)) ids.set(name, []);
-        ids.get(name).push(tree.slots[i] || "");
-      });
-      tree.slots = names.map((name) => ids.get(name)?.shift() || "");
-      delete tree.labels;
-    }
-    for (const f of tree.folders) if (!pathTo(tree, f.parent, f.id)) f.parent = "";
-  }
-}
-function pathTo(tree, id, exclude = "") {
-  const seen = /* @__PURE__ */ new Set([exclude]), parts = [];
-  while (id) {
-    const f = tree.folders.find((f2) => f2.id === id);
-    if (!f || seen.has(id)) return;
-    seen.add(id);
-    parts.unshift(f.name);
-    id = f.parent;
-  }
-  return parts;
-}
-function putFolder(tree, name, parent = "", id = crypto.randomUUID()) {
-  name = name.trim();
-  if (!name || !pathTo(tree, parent, id)) throw Error("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0438\u043C\u044F \u0438 \u0440\u0430\u0441\u043F\u043E\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u043F\u0430\u043F\u043A\u0438");
-  if (tree.folders.some((f) => f.id !== id && f.name === name && f.parent === parent))
-    throw Error("\u0422\u0430\u043A\u0430\u044F \u043F\u0430\u043F\u043A\u0430 \u0443\u0436\u0435 \u0435\u0441\u0442\u044C");
-  const prev = tree.folders.find((f) => f.id === id);
-  if (prev) Object.assign(prev, { name, parent });
-  else tree.folders.push({ id, name, parent });
-  return id;
-}
-function removeFolder(tree, id) {
-  const f = tree.folders.find((f2) => f2.id === id);
-  if (!f) return;
-  tree.slots = tree.slots.map((v) => v === id ? f.parent : v);
-  tree.folders = tree.folders.filter((v) => v !== f);
-  for (const child of tree.folders) if (child.parent === id) child.parent = f.parent;
-}
-function fileUnder(s, key, index, parts) {
-  if (!parts.length) return;
-  const tree = layout(s, key);
-  let parent = "";
-  for (const name of parts) {
-    if (!name.trim()) continue;
-    parent = tree.folders.find((f) => f.parent === parent && f.name === name)?.id ?? putFolder(tree, name, parent);
-  }
-  tree.slots[index] = parent;
-}
-function dropIndex(s, key, i) {
-  s.organization?.[key]?.slots.splice(i, 1);
-}
 
 // src/rules.ts
 var inactive = "(\u0432\u044B\u043A\u043B.) ";
@@ -289,6 +551,314 @@ function resolveLevels(entries2, stats, bonuses, evaluate) {
     return result;
   }
   return entries2.map((row) => ({ name: row.name, value: String(calculate(row)), damage: row.damage }));
+}
+
+// src/combat.ts
+var maneuvers = [
+  "\u0411\u0435\u0437 \u043C\u0430\u043D\u0451\u0432\u0440\u0430",
+  "\u0411\u0435\u0437\u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0435",
+  "\u0414\u0432\u0438\u0436\u0435\u043D\u0438\u0435",
+  "\u0421\u043C\u0435\u043D\u0430 \u043F\u043E\u0437\u044B",
+  "\u041F\u0440\u0438\u0446\u0435\u043B\u0438\u0432\u0430\u043D\u0438\u0435",
+  "\u041E\u0446\u0435\u043D\u043A\u0430",
+  "\u0410\u0442\u0430\u043A\u0430",
+  "\u0424\u0438\u043D\u0442",
+  "\u0422\u043E\u0442\u0430\u043B\u044C\u043D\u0430\u044F \u0430\u0442\u0430\u043A\u0430",
+  "\u0414\u0432\u0438\u0436\u0435\u043D\u0438\u0435 \u0438 \u0430\u0442\u0430\u043A\u0430",
+  "\u0422\u043E\u0442\u0430\u043B\u044C\u043D\u0430\u044F \u0437\u0430\u0449\u0438\u0442\u0430",
+  "\u041A\u043E\u043D\u0446\u0435\u043D\u0442\u0440\u0430\u0446\u0438\u044F",
+  "\u041F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u043A\u0430",
+  "\u041E\u0436\u0438\u0434\u0430\u043D\u0438\u0435"
+];
+var postures = ["\u0421\u0442\u043E\u044F", "\u041D\u0430 \u043A\u043E\u043B\u0435\u043D\u044F\u0445", "\u0421\u0438\u0434\u044F", "\u041D\u0430 \u0447\u0435\u0442\u0432\u0435\u0440\u0435\u043D\u044C\u043A\u0430\u0445", "\u041B\u0451\u0436\u0430", "\u041D\u0430 \u0441\u043F\u0438\u043D\u0435"];
+function stance(a) {
+  return a.stance ?? { maneuver: maneuvers[0], posture: postures[0], effects: [] };
+}
+function labels(a) {
+  const s = stance(a);
+  return [
+    s.maneuver === maneuvers[0] ? "" : s.maneuver,
+    s.posture === postures[0] ? "" : s.posture,
+    a.instance?.status,
+    ...s.effects.map((e) => e.name + (e.remaining ? " \xB7 " + e.remaining : ""))
+  ].filter(Boolean).join(" / ");
+}
+function record(map, entry) {
+  const b = map.battle ??= {};
+  b.log = [entry, ...b.log ?? []].slice(0, 40);
+}
+function order(map) {
+  return [...map.actors].sort(
+    (a, b) => (b.instance?.initiative ?? 0) - (a.instance?.initiative ?? 0) || (b.instance?.stats.DX ?? 0) - (a.instance?.stats.DX ?? 0)
+  );
+}
+function turnOf(data, map) {
+  return (data.turns ??= {})[map.id] ??= { actor: "", round: 1 };
+}
+function advance(data, map) {
+  const turn = turnOf(data, map), actors = order(map);
+  if (!actors.length) return;
+  const i = actors.findIndex((a) => a.id === turn.actor);
+  if (i === actors.length - 1) turn.round++;
+  const next = actors[(i + 1) % actors.length];
+  turn.actor = next.id;
+  if (next.stance && i >= 0) {
+    next.stance.maneuver = maneuvers[0];
+    next.stance.effects = next.stance.effects.filter((e) => {
+      if (e.remaining === void 0 || --e.remaining > 0) return true;
+      record(map, next.name + " \xB7 \u0441\u043D\u044F\u0442\u043E \xAB" + e.name + "\xBB");
+      return false;
+    });
+  }
+  return next;
+}
+function resetTurns(data, map) {
+  Object.assign(turnOf(data, map), { actor: "", round: 1 });
+  for (const a of map.actors) if (a.stance) a.stance.maneuver = maneuvers[0];
+}
+function adjustments(map) {
+  return map.battle?.adjustments ?? ["\u041E\u0441\u0432\u0435\u0449\u0435\u043D\u0438\u0435", "\u0414\u0438\u0441\u0442\u0430\u043D\u0446\u0438\u044F", "\u0423\u043A\u0440\u044B\u0442\u0438\u0435", "\u0420\u0430\u043D\u0435\u043D\u0438\u044F"].map((name) => ({ name, value: 0, on: false }));
+}
+function sum(items) {
+  return items.reduce((total, x) => total + (x.on ? x.value : 0), 0);
+}
+function checks(actor) {
+  const values = /* @__PURE__ */ new Map();
+  const s = actor.instance;
+  if (s) {
+    for (const k of ["PER", "WILL", "ST", "DX", "IQ", "HT", "\u0423\u043A\u043B\u043E\u043D\u0435\u043D\u0438\u0435"])
+      if (Number.isFinite(s.stats[k])) values.set(k, s.stats[k]);
+    for (const row of s.rolls) if (!row.name.startsWith(inactive)) values.set(row.name, +row.value);
+  }
+  return values;
+}
+function testRoll(base, mod, random = Math.random) {
+  const dice = Array.from({ length: 3 }, () => Math.floor(random() * 6) + 1);
+  const total = dice.reduce((a, b) => a + b), target = base + mod;
+  return { dice, total, target, margin: target - total, outcome: check(total, target) };
+}
+var areas = [
+  "\u0422\u043E\u0440\u0441",
+  "\u0416\u0438\u0437\u043D\u0435\u043D\u043D\u043E \u0432\u0430\u0436\u043D\u044B\u0435 \u043E\u0440\u0433\u0430\u043D\u044B",
+  "\u0427\u0435\u0440\u0435\u043F",
+  "\u0428\u0435\u044F",
+  "\u0420\u0443\u043A\u0430",
+  "\u041D\u043E\u0433\u0430",
+  "\u041A\u0438\u0441\u0442\u044C",
+  "\u0421\u0442\u043E\u043F\u0430"
+];
+var damageTypes = {
+  cr: "\u0414\u0440\u043E\u0431\u044F\u0449\u0438\u0439",
+  cut: "\u0420\u0435\u0436\u0443\u0449\u0438\u0439",
+  imp: "\u041A\u043E\u043B\u044E\u0449\u0438\u0439",
+  "pi-": "\u041C\u0430\u043B\u044B\u0439 \u043F\u0440\u043E\u0431\u0438\u0432\u043D\u043E\u0439",
+  pi: "\u041F\u0440\u043E\u0431\u0438\u0432\u043D\u043E\u0439",
+  "pi+": "\u041A\u0440\u0443\u043F\u043D\u044B\u0439 \u043F\u0440\u043E\u0431\u0438\u0432\u043D\u043E\u0439",
+  "pi++": "\u041E\u0433\u0440\u043E\u043C\u043D\u044B\u0439 \u043F\u0440\u043E\u0431\u0438\u0432\u043D\u043E\u0439",
+  burn: "\u041E\u0436\u043E\u0433",
+  cor: "\u041A\u043E\u0440\u0440\u043E\u0437\u0438\u044F",
+  tox: "\u0422\u043E\u043A\u0441\u0438\u0447\u0435\u0441\u043A\u0438\u0439"
+};
+function injury(raw, dr, kind, area, hp) {
+  let factor = { cr: 1, cut: 1.5, imp: 2, "pi-": 0.5, pi: 1, "pi+": 1.5, "pi++": 2, burn: 1, cor: 1, tox: 1 }[kind];
+  let cap = Infinity;
+  if (area === "\u0427\u0435\u0440\u0435\u043F" && kind !== "tox") {
+    factor = 4;
+    dr += 2;
+  }
+  if (area === "\u0416\u0438\u0437\u043D\u0435\u043D\u043D\u043E \u0432\u0430\u0436\u043D\u044B\u0435 \u043E\u0440\u0433\u0430\u043D\u044B" && (kind === "imp" || kind.startsWith("pi"))) factor = 3;
+  if (area === "\u0428\u0435\u044F") {
+    if (kind === "cut") factor = 2;
+    if (kind === "cr" || kind === "cor") factor = 1.5;
+  }
+  if (["\u0420\u0443\u043A\u0430", "\u041D\u043E\u0433\u0430", "\u041A\u0438\u0441\u0442\u044C", "\u0421\u0442\u043E\u043F\u0430"].includes(area)) {
+    if (["imp", "pi+", "pi++"].includes(kind)) factor = 1;
+    cap = Math.floor(hp / (area === "\u041A\u0438\u0441\u0442\u044C" || area === "\u0421\u0442\u043E\u043F\u0430" ? 3 : 2)) + 1;
+  }
+  const through = Math.max(0, raw - dr);
+  const loss = through ? Math.min(cap, Math.max(1, Math.floor(through * factor))) : 0;
+  return { dr, through, factor, cap, loss };
+}
+function applyStrike(map, target, loss, description) {
+  if (!target.instance || !map.actors.includes(target) || !Number.isInteger(loss) || loss < 0)
+    throw Error("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0446\u0435\u043B\u044C \u0438 \u0443\u0440\u043E\u043D");
+  const before = target.instance.hp;
+  target.instance.hp -= loss;
+  if (loss) (map.battle ??= {}).last = { actor: target.id, before, after: target.instance.hp, description };
+  record(map, description);
+}
+function undoStrike(map) {
+  const hit = map.battle?.last;
+  if (!hit) return;
+  const state = map.actors.find((a) => a.id === hit.actor)?.instance;
+  if (!state || state.hp !== hit.after)
+    throw Error("HP \u0446\u0435\u043B\u0438 \u0443\u0436\u0435 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0438\u0441\u044C \u0438\u043B\u0438 \u0436\u0435\u0442\u043E\u043D \u0443\u0434\u0430\u043B\u0451\u043D. \u041E\u0442\u043C\u0435\u043D\u0430 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430.");
+  state.hp = hit.before;
+  delete map.battle.last;
+  record(map, "\u041E\u0442\u043C\u0435\u043D\u0435\u043D\u043E \xB7 " + hit.description);
+}
+function relocate(actor, at, destination) {
+  const start = position(actor, at);
+  const previous = actor.legs.find((leg) => leg.start === at && leg.end === at);
+  stopAt(actor, at);
+  actor.legs.push({ start: at, end: at, from: previous?.from ?? start, to: destination });
+}
+
+// src/battle-ui.ts
+var import_obsidian3 = require("obsidian");
+
+// src/ui.ts
+var import_obsidian2 = require("obsidian");
+function button(parent, title, icon2, action, compact = false) {
+  const b = parent.createEl("button", { type: "button", attr: { "aria-label": title, title } });
+  if (icon2) (0, import_obsidian2.setIcon)(b.createSpan({ cls: "ga-symbol" }), icon2);
+  if (!compact) b.createSpan({ text: title });
+  b.type = "button";
+  b.onclick = (event) => {
+    event.preventDefault();
+    action();
+  };
+  return b;
+}
+var imageType = /\.(svg|png|jpe?g|webp|gif|bmp|avif)$/i;
+function imageChoices(app) {
+  return app.vault.getFiles().filter((f) => imageType.test(f.path)).sort((a, b) => a.path.localeCompare(b.path)).map((f) => [f.path, f.path]);
+}
+function select(parent, options3, value) {
+  const control = parent.createEl("select");
+  for (const [value2, text] of options3) control.createEl("option", { value: value2, text });
+  control.value = value;
+  return control;
+}
+function asNumber(input, min = -1e4, max = 1e4, integer = true) {
+  const n = Number(input.value.trim().replace(",", "."));
+  if (!input.value.trim() || !Number.isFinite(n) || n < min || n > max || integer && !Number.isInteger(n)) {
+    input.focus();
+    throw Error("\u0412\u0432\u0435\u0434\u0438\u0442\u0435 " + (integer ? "\u0446\u0435\u043B\u043E\u0435 " : "") + "\u0447\u0438\u0441\u043B\u043E \u043E\u0442 " + min + " \u0434\u043E " + max);
+  }
+  return n;
+}
+var Dialog = class extends import_obsidian2.Modal {
+  form;
+  constructor(app, title) {
+    super(app);
+    this.setTitle(title);
+    this.form = this.contentEl.createEl("form", { cls: "ga-form" });
+  }
+  label(name) {
+    const row = this.form.createEl("label");
+    row.createSpan({ text: name });
+    return row;
+  }
+  input(name, value = "", hint = "") {
+    return this.label(name).createEl("input", { type: "text", value, placeholder: hint });
+  }
+  pick(name, options3, value = "") {
+    return select(this.label(name), options3, value);
+  }
+  help(text) {
+    return this.form.createDiv({ cls: "ga-hint", text });
+  }
+  submit(title, action, danger = false) {
+    const footer = this.form.createDiv({ cls: "ga-actions" });
+    button(footer, "\u041E\u0442\u043C\u0435\u043D\u0430", "", () => this.close());
+    const submit = footer.createEl("button", {
+      text: title,
+      type: "submit",
+      cls: danger ? "mod-warning" : "mod-cta"
+    });
+    submit.type = "submit";
+    this.form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (submit.disabled || e.submitter && e.submitter !== submit) return;
+      submit.disabled = true;
+      try {
+        await action();
+        this.close();
+      } catch (e2) {
+        new import_obsidian2.Notice(e2 instanceof Error ? e2.message : String(e2));
+        submit.disabled = false;
+      }
+    };
+    this.open();
+  }
+};
+function confirmAction(app, message, action) {
+  const dialog = new Dialog(app, "\u041F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u0438\u0435");
+  dialog.help(message);
+  dialog.submit("\u0423\u0434\u0430\u043B\u0438\u0442\u044C", action, true);
+}
+
+// src/folders.ts
+function layout(s, key) {
+  return (s.organization ??= {})[key] ??= { folders: [], slots: [] };
+}
+function labels2(s, key) {
+  if (key === "\u0427\u0435\u0440\u0442\u044B") return [...s.traits];
+  if (key === "\u0421\u043D\u0430\u0440\u044F\u0436\u0435\u043D\u0438\u0435") return [...s.gear];
+  if (key === "\u041C\u043E\u0434\u0438\u0444\u0438\u043A\u0430\u0442\u043E\u0440\u044B") return s.effects.map((e) => e.source + " \u2192 " + e.target);
+  return s.lists[key].map((e) => e.name);
+}
+function syncFolders(s, save) {
+  for (const key of Object.keys(s.organization ?? {})) {
+    const tree = layout(s, key);
+    const names = labels2(s, key);
+    if (save) {
+      tree.labels = names;
+      continue;
+    }
+    if (tree.labels) {
+      const ids = /* @__PURE__ */ new Map();
+      tree.labels.forEach((name, i) => {
+        if (!ids.has(name)) ids.set(name, []);
+        ids.get(name).push(tree.slots[i] || "");
+      });
+      tree.slots = names.map((name) => ids.get(name)?.shift() || "");
+      delete tree.labels;
+    }
+    for (const f of tree.folders) if (!pathTo(tree, f.parent, f.id)) f.parent = "";
+  }
+}
+function pathTo(tree, id, exclude = "") {
+  const seen = /* @__PURE__ */ new Set([exclude]), parts = [];
+  while (id) {
+    const f = tree.folders.find((f2) => f2.id === id);
+    if (!f || seen.has(id)) return;
+    seen.add(id);
+    parts.unshift(f.name);
+    id = f.parent;
+  }
+  return parts;
+}
+function putFolder(tree, name, parent = "", id = crypto.randomUUID()) {
+  name = name.trim();
+  if (!name || !pathTo(tree, parent, id)) throw Error("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0438\u043C\u044F \u0438 \u0440\u0430\u0441\u043F\u043E\u043B\u043E\u0436\u0435\u043D\u0438\u0435 \u043F\u0430\u043F\u043A\u0438");
+  if (tree.folders.some((f) => f.id !== id && f.name === name && f.parent === parent))
+    throw Error("\u0422\u0430\u043A\u0430\u044F \u043F\u0430\u043F\u043A\u0430 \u0443\u0436\u0435 \u0435\u0441\u0442\u044C");
+  const prev = tree.folders.find((f) => f.id === id);
+  if (prev) Object.assign(prev, { name, parent });
+  else tree.folders.push({ id, name, parent });
+  return id;
+}
+function removeFolder(tree, id) {
+  const f = tree.folders.find((f2) => f2.id === id);
+  if (!f) return;
+  tree.slots = tree.slots.map((v) => v === id ? f.parent : v);
+  tree.folders = tree.folders.filter((v) => v !== f);
+  for (const child of tree.folders) if (child.parent === id) child.parent = f.parent;
+}
+function fileUnder(s, key, index, parts) {
+  if (!parts.length) return;
+  const tree = layout(s, key);
+  let parent = "";
+  for (const name of parts) {
+    if (!name.trim()) continue;
+    parent = tree.folders.find((f) => f.parent === parent && f.name === name)?.id ?? putFolder(tree, name, parent);
+  }
+  tree.slots[index] = parent;
+}
+function dropIndex(s, key, i) {
+  s.organization?.[key]?.slots.splice(i, 1);
 }
 
 // src/sheet.ts
@@ -452,7 +1022,7 @@ function readFields(text, fallback) {
   const otherStats = [];
   let section = "";
   let fence = "";
-  let checks = false;
+  let checks2 = false;
   let frontmatter = lines2[0]?.trim() === "---";
   let named = false;
   lines2.forEach((line, i) => {
@@ -463,9 +1033,9 @@ function readFields(text, fallback) {
     if (fence) {
       if (line.trim() === fence) {
         fence = "";
-        if (checks) slots.set(i, section);
-        checks = false;
-      } else if (checks) {
+        if (checks2) slots.set(i, section);
+        checks2 = false;
+      } else if (checks2) {
         const row = parseEntry(line);
         if (!row) return;
         if (section === "\u0425\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A\u0438") {
@@ -484,8 +1054,8 @@ function readFields(text, fallback) {
     const block = line.match(/^(`{3,}|~{3,})(.*)$/);
     if (block) {
       fence = block[1];
-      checks = block[2].trim() === "gurps" && (section === "\u0425\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A\u0438" || groups.includes(section));
-      if (checks) slots.set(i, section);
+      checks2 = block[2].trim() === "gurps" && (section === "\u0425\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A\u0438" || groups.includes(section));
+      if (checks2) slots.set(i, section);
       return;
     }
     if (/^# /.test(line) && !named) {
@@ -525,7 +1095,7 @@ function readFields(text, fallback) {
       slots.set(i, section);
     }
   });
-  if (fence && checks || frontmatter) throw Error("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0437\u0430\u043A\u0440\u043E\u0439\u0442\u0435 \u0431\u043B\u043E\u043A \u043A\u043E\u0434\u0430 \u0438\u043B\u0438 \u0441\u0432\u043E\u0439\u0441\u0442\u0432\u0430 \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0435");
+  if (fence && checks2 || frontmatter) throw Error("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0437\u0430\u043A\u0440\u043E\u0439\u0442\u0435 \u0431\u043B\u043E\u043A \u043A\u043E\u0434\u0430 \u0438\u043B\u0438 \u0441\u0432\u043E\u0439\u0441\u0442\u0432\u0430 \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0435");
   if (rules) {
     sheet.effects = rules.effects;
     if (rules.organization) {
@@ -648,6 +1218,315 @@ function newBody(sheet) {
     blocks.metadata
   ].filter(Boolean).join("\n\n");
 }
+
+// src/battle-ui.ts
+var options = (names) => names.map((n) => [n, n]);
+var sign = (n) => n > 0 ? "+" + n : String(n);
+function numberInput(el) {
+  el.type = "number";
+  el.step = "1";
+  return el;
+}
+function stances(p, map, a) {
+  const d = new Dialog(p.app, a.name + " \xB7 \u043C\u0430\u043D\u0451\u0432\u0440 \u0438 \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F");
+  const s = structuredClone(stance(a));
+  const move = d.pick("\u041C\u0430\u043D\u0451\u0432\u0440", options(maneuvers), s.maneuver);
+  const posture = d.pick("\u041F\u043E\u043B\u043E\u0436\u0435\u043D\u0438\u0435", options(postures), s.posture);
+  const status = a.instance ? d.input("\u041F\u043E\u0441\u0442\u043E\u044F\u043D\u043D\u043E\u0435 \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u0435", a.instance.status) : null;
+  const list = d.form.createDiv({ cls: "ga-effects-list" });
+  function draw() {
+    list.empty();
+    s.effects.forEach((effect, i) => {
+      const row = list.createDiv({ cls: "ga-line" });
+      const name = row.createEl("input", {
+        value: effect.name,
+        placeholder: "\u0421\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u0435",
+        attr: { "aria-label": "\u0421\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u0435" }
+      });
+      name.oninput = () => effect.name = name.value.trim();
+      const time = numberInput(
+        row.createEl("input", {
+          value: String(effect.remaining ?? ""),
+          placeholder: "\u221E",
+          attr: { "aria-label": "\u0425\u043E\u0434\u043E\u0432" }
+        })
+      );
+      time.min = "1";
+      time.max = "9999";
+      time.oninput = () => effect.remaining = time.value ? Number(time.value) : void 0;
+      button(
+        row,
+        "\u0421\u043D\u044F\u0442\u044C",
+        "x",
+        () => {
+          s.effects.splice(i, 1);
+          draw();
+        },
+        true
+      );
+    });
+  }
+  draw();
+  const bar = d.form.createDiv({ cls: "ga-tabs" });
+  for (const label2 of ["\u041E\u0433\u043B\u0443\u0448\u0451\u043D", "\u0428\u043E\u043A", "\u0413\u043E\u0440\u0438\u0442", "\u0414\u0440\u0443\u0433\u043E\u0435"])
+    button(bar, label2, "plus", () => {
+      s.effects.push({ name: label2 === "\u0414\u0440\u0443\u0433\u043E\u0435" ? "" : label2, remaining: 1 });
+      draw();
+    });
+  d.help(
+    "\u0421\u0440\u043E\u043A \u0432 \u0445\u043E\u0434\u0430\u0445 \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0430. 1 \u2014 \u0434\u043E \u043D\u0430\u0447\u0430\u043B\u0430 \u0435\u0433\u043E \u0441\u043B\u0435\u0434\u0443\u044E\u0449\u0435\u0433\u043E \u0445\u043E\u0434\u0430. \u041F\u0443\u0441\u0442\u043E\u0435 \u043F\u043E\u043B\u0435 \u043E\u0441\u0442\u0430\u0432\u043B\u044F\u0435\u0442 \u044D\u0444\u0444\u0435\u043A\u0442 \u0434\u043E \u0440\u0443\u0447\u043D\u043E\u0433\u043E \u0441\u043D\u044F\u0442\u0438\u044F."
+  );
+  d.submit("\u041F\u0440\u0438\u043C\u0435\u043D\u0438\u0442\u044C", () => {
+    if (s.effects.some(
+      (e) => !e.name || e.remaining !== void 0 && (!Number.isInteger(e.remaining) || e.remaining < 1)
+    ))
+      throw Error("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0438 \u0446\u0435\u043B\u043E\u0435 \u0447\u0438\u0441\u043B\u043E \u0445\u043E\u0434\u043E\u0432");
+    s.maneuver = move.value;
+    s.posture = posture.value;
+    a.stance = s;
+    if (status && a.instance) a.instance.status = status.value.trim();
+    record(map, a.name + " \xB7 " + (labels(a) || "\u0421\u0442\u043E\u044F"));
+    p.refresh();
+  });
+}
+function breakdown(items) {
+  return items.filter((v) => v.on).map((v) => v.name + " " + sign(v.value)).join(" \xB7 ") || "\u0411\u0435\u0437 \u043F\u043E\u043F\u0440\u0430\u0432\u043E\u043A";
+}
+function adjustmentsForm(d, map) {
+  const items = structuredClone(adjustments(map));
+  const box = d.form.createDiv({ cls: "ga-mods" });
+  const readout = d.help("");
+  const update = () => readout.setText(breakdown(items) + " \u2192 " + sign(sum(items)));
+  for (const item of items) {
+    const row = box.createEl("label");
+    const tick = row.createEl("input", { type: "checkbox" });
+    tick.checked = item.on;
+    tick.onchange = () => {
+      item.on = tick.checked;
+      update();
+    };
+    row.createSpan({ text: item.name });
+    const input = numberInput(
+      row.createEl("input", { value: String(item.value), attr: { "aria-label": item.name } })
+    );
+    input.min = "-999";
+    input.max = "999";
+    input.oninput = () => {
+      item.value = Number(input.value);
+      item.on = tick.checked = true;
+      update();
+    };
+  }
+  update();
+  return items;
+}
+function modifierDialog(p, map) {
+  const d = new Dialog(p.app, "\u041F\u043E\u043F\u0440\u0430\u0432\u043A\u0438 \xB7 " + map.name);
+  d.help(
+    "\u0412\u043A\u043B\u044E\u0447\u0451\u043D\u043D\u044B\u0435 \u043F\u043E\u043F\u0440\u0430\u0432\u043A\u0438 \u0434\u0435\u0439\u0441\u0442\u0432\u0443\u044E\u0442 \u043D\u0430 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438 3d6 \u043D\u0430 \u044D\u0442\u043E\u0439 \u043A\u0430\u0440\u0442\u0435, \u0432\u043A\u043B\u044E\u0447\u0430\u044F \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438 \u0438\u0437 \u043B\u0438\u0441\u0442\u043E\u0432. \u041D\u0430 \u0443\u0440\u043E\u043D \u043D\u0435 \u0432\u043B\u0438\u044F\u044E\u0442."
+  );
+  const items = adjustmentsForm(d, map);
+  d.submit("\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u043D\u0430 \u043A\u0430\u0440\u0442\u0435", () => {
+    ;
+    (map.battle ??= {}).adjustments = items;
+    p.refresh();
+  });
+}
+function groupDialog(p, map, group) {
+  const d = new Dialog(
+    p.app,
+    group.length === 1 ? "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \xB7 " + group[0].name : "\u0413\u0440\u0443\u043F\u043F\u043E\u0432\u0430\u044F \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \xB7 " + group.length
+  );
+  const actors = group.map((actor) => ({ actor, values: checks(actor) }));
+  const keys = [...new Set(actors.flatMap((a) => [...a.values.keys()]))];
+  if (!keys.length) return void new import_obsidian3.Notice("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0437\u0430\u0434\u0430\u0439\u0442\u0435 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0436\u0435\u0442\u043E\u043D\u043E\u0432");
+  const skill = d.pick("\u0425\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A\u0430 \u0438\u043B\u0438 \u043D\u0430\u0432\u044B\u043A", options(keys), keys[0]);
+  const mods = adjustmentsForm(d, map);
+  const extra = numberInput(d.input("\u0420\u0430\u0437\u043E\u0432\u0430\u044F \u043F\u043E\u043F\u0440\u0430\u0432\u043A\u0430", "0"));
+  const results = d.form.createDiv({ cls: "ga-group-results" });
+  function draw(roll2 = false) {
+    const delta = sum(mods) + asNumber(extra);
+    results.empty();
+    for (const { actor, values } of actors) {
+      const row = results.createDiv();
+      const base = values.get(skill.value);
+      row.createEl("strong", { text: actor.name });
+      if (base === void 0) {
+        row.createSpan({ text: "\u041D\u0435\u0442 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u044F" });
+        continue;
+      }
+      row.createSpan({ text: base + " " + sign(delta) + " = " + (base + delta) });
+      if (roll2) {
+        const result = testRoll(base, delta);
+        const detail = result.dice.join(" + ") + " = " + result.total + " \xB7 " + result.outcome + " (" + sign(result.margin) + ")";
+        row.createEl("small", {
+          text: detail,
+          cls: result.outcome.includes("\u0443\u0441\u043F\u0435\u0445") || result.outcome === "\u0423\u0441\u043F\u0435\u0445" ? "ga-good" : "ga-low"
+        });
+        record(map, actor.name + " \xB7 " + skill.value + " " + result.target + " \xB7 " + detail);
+      }
+    }
+    if (roll2) p.refresh();
+  }
+  draw();
+  extra.min = "-10000";
+  extra.max = "10000";
+  extra.required = true;
+  d.form.oninput = d.form.onchange = () => {
+    if (d.form.checkValidity()) draw();
+    else results.empty();
+  };
+  d.help("\u041F\u043E\u043F\u0440\u0430\u0432\u043A\u0438 \u0437\u0434\u0435\u0441\u044C \u0440\u0430\u0437\u043E\u0432\u044B\u0435. \u0420\u0430\u0437\u043D\u0438\u0446\u0430 \u0432 \u0441\u043A\u043E\u0431\u043A\u0430\u0445 \u2014 \u0438\u0442\u043E\u0433\u043E\u0432\u044B\u0439 \u0443\u0440\u043E\u0432\u0435\u043D\u044C \u043C\u0438\u043D\u0443\u0441 \u0441\u0443\u043C\u043C\u0430 3d6.");
+  const buttons = d.form.createDiv({ cls: "ga-actions" });
+  button(buttons, "\u0413\u043E\u0442\u043E\u0432\u043E", "check", () => d.close());
+  const run = () => {
+    try {
+      if (d.form.reportValidity()) draw(true);
+    } catch (e) {
+      new import_obsidian3.Notice(String(e));
+    }
+  };
+  button(buttons, "\u0411\u0440\u043E\u0441\u0438\u0442\u044C 3d6", "dices", run).addClass("mod-cta");
+  d.form.onsubmit = (e) => {
+    e.preventDefault();
+    run();
+  };
+  d.open();
+}
+function strikeDialog(p, map, preferred) {
+  const targets = order(map).filter((a) => a.instance);
+  if (!targets.length) return void new import_obsidian3.Notice("\u0414\u043B\u044F \u0440\u0430\u0441\u0447\u0451\u0442\u0430 \u0443\u0440\u043E\u043D\u0430 \u0437\u0430\u0434\u0430\u0439\u0442\u0435 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0445\u043E\u0442\u044F \u0431\u044B \u043E\u0434\u043D\u043E\u043C\u0443 \u0436\u0435\u0442\u043E\u043D\u0443");
+  const attacker = map.actors.find((a) => a.id === turnOf(p.data, map).actor);
+  const d = new Dialog(p.app, "\u041F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0435" + (attacker ? " \xB7 " + attacker.name : ""));
+  d.form.addClass("ga-strike");
+  const target = d.pick(
+    "\u0426\u0435\u043B\u044C",
+    targets.map((a) => [a.id, a.name + " \xB7 " + a.instance.hp + " HP"]),
+    (preferred?.instance ? preferred : targets.find((a) => a !== attacker) ?? targets[0]).id
+  );
+  const get = () => targets.find((a) => a.id === target.value);
+  const zone = d.pick("\u0417\u043E\u043D\u0430", options(areas), areas[0]);
+  const type = d.pick(
+    "\u0422\u0438\u043F \u0443\u0440\u043E\u043D\u0430",
+    Object.entries(damageTypes).map(([v, n]) => [v, n + " \xB7 " + v]),
+    "cr"
+  );
+  const armor = numberInput(d.input("DR \u0437\u043E\u043D\u044B \u0431\u0435\u0437 \u043A\u043E\u0441\u0442\u0435\u0439", String(get().instance.stats.DR)));
+  const raw = numberInput(d.input("\u0411\u0430\u0437\u043E\u0432\u044B\u0439 \u0443\u0440\u043E\u043D", "1"));
+  const dice = d.input("\u0411\u0440\u043E\u0441\u043E\u043A \u0443\u0440\u043E\u043D\u0430", "1d6");
+  const attacks = attacker?.instance?.rolls.filter((r) => r.damage && !r.name.startsWith(inactive)) ?? [];
+  if (attacks.length) {
+    const pick = d.pick(
+      "\u0410\u0442\u0430\u043A\u0430",
+      attacks.map((r, i) => [String(i), r.name + " \xB7 " + r.damage]),
+      "0"
+    );
+    dice.value = attacks[0].damage;
+    pick.onchange = () => {
+      dice.value = attacks[+pick.value].damage;
+    };
+  }
+  const faces = d.help("");
+  button(d.form, "\u0411\u0440\u043E\u0441\u0438\u0442\u044C \u0443\u0440\u043E\u043D", "dices", () => {
+    try {
+      const { count, modifier } = damageDice(dice.value);
+      if (count < 1 || count > 100) throw Error("\u041E\u0442 1 \u0434\u043E 100 \u043A\u0443\u0431\u0438\u043A\u043E\u0432");
+      const values = Array.from({ length: count }, () => 1 + Math.floor(Math.random() * 6));
+      const total = values.reduce((a, b) => a + b) + modifier;
+      raw.value = String(Math.max(type.value === "cr" ? 0 : 1, total));
+      faces.setText(values.join(" + ") + " " + sign(modifier) + " = " + total);
+      update();
+    } catch (e) {
+      new import_obsidian3.Notice(String(e));
+    }
+  });
+  const preview = d.form.createDiv({ cls: "ga-impact" });
+  function calculate() {
+    const victim = get(), s = victim.instance;
+    const result = injury(
+      asNumber(raw, 0, 1e6),
+      asNumber(armor, 0, 1e6),
+      type.value,
+      zone.value,
+      s.stats.HP
+    );
+    const detail = raw.value + " \u2212 DR " + result.dr + " \u2192 " + result.through + " \xD7 " + result.factor + (Number.isFinite(result.cap) ? " \xB7 \u043F\u0440\u0435\u0434\u0435\u043B " + result.cap : "");
+    return { victim, s, result, detail };
+  }
+  function update() {
+    try {
+      const { s, result, detail } = calculate();
+      preview.empty();
+      preview.createSpan({ text: detail });
+      preview.createEl("strong", {
+        text: "\u2212" + result.loss + " HP   \xB7   " + s.hp + " \u2192 " + (s.hp - result.loss)
+      });
+    } catch {
+      preview.setText("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u044F \u0443\u0440\u043E\u043D\u0430 \u0438 DR");
+    }
+  }
+  target.onchange = () => {
+    armor.value = String(get().instance.stats.DR);
+    update();
+  };
+  d.form.oninput = update;
+  d.form.onchange = update;
+  update();
+  d.help(
+    "\u0420\u0430\u0441\u0447\u0451\u0442 \u0434\u043B\u044F \u043E\u0431\u044B\u0447\u043D\u043E\u0433\u043E \u0447\u0435\u043B\u043E\u0432\u0435\u043A\u0430. \u0414\u043B\u044F \u0447\u0435\u0440\u0435\u043F\u0430 \u0434\u043E\u0431\u0430\u0432\u043B\u044F\u0435\u0442\u0441\u044F DR 2. \u041E\u0441\u043E\u0431\u044B\u0435 \u0441\u0432\u043E\u0439\u0441\u0442\u0432\u0430, \u0434\u0435\u043B\u0438\u0442\u0435\u043B\u044C \u0431\u0440\u043E\u043D\u0438 \u0438 \u043F\u043E\u0441\u043B\u0435\u0434\u0441\u0442\u0432\u0438\u044F \u0442\u0440\u0430\u0432\u043C\u044B \u0443\u0447\u0438\u0442\u044B\u0432\u0430\u0439\u0442\u0435 \u0432\u0440\u0443\u0447\u043D\u0443\u044E."
+  );
+  d.submit("\u041F\u0440\u0438\u043C\u0435\u043D\u0438\u0442\u044C \u043A HP", () => {
+    const { victim, result } = calculate();
+    applyStrike(
+      map,
+      victim,
+      result.loss,
+      victim.name + " \xB7 " + zone.value + " \xB7 " + type.value + " \xB7 \u2212" + result.loss + " HP"
+    );
+    p.refresh();
+  });
+}
+function undo(p, map) {
+  try {
+    undoStrike(map);
+    p.refresh();
+  } catch (e) {
+    new import_obsidian3.Notice(String(e));
+  }
+}
+function roundBar(p, map, root, focus) {
+  const turn = turnOf(p.data, map);
+  const orderList = order(map);
+  const strip = root.createDiv({ cls: "ga-rounds" });
+  const here = orderList.findIndex((a) => a.id === turn.actor);
+  strip.createEl("strong", { text: "\u0420\u0430\u0443\u043D\u0434 " + turn.round });
+  const track = strip.createDiv({ cls: "ga-turn-track" });
+  for (const [i, a] of orderList.entries()) {
+    const b = button(track, i + 1 + "  " + a.name, "", () => focus(a));
+    b.toggleClass("is-done", i < here);
+    b.toggleClass("is-current", i === here);
+  }
+  const active = track.querySelector(".is-current");
+  if (active) track.scrollLeft = active.offsetLeft - track.clientWidth / 2 + active.clientWidth / 2;
+  button(
+    strip,
+    "\u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u0445\u043E\u0434\u044B",
+    "rotate-ccw",
+    () => {
+      resetTurns(p.data, map);
+      p.refresh();
+    },
+    true
+  );
+  button(strip, here < 0 ? "\u041D\u0430\u0447\u0430\u0442\u044C \u0431\u043E\u0439" : "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u0445\u043E\u0434", "step-forward", () => {
+    const next = advance(p.data, map);
+    if (next) focus(next);
+    p.refresh();
+  }).addClass("mod-cta");
+}
+
+// src/library.ts
+var import_obsidian4 = require("obsidian");
 
 // src/mentor.ts
 var hosts = ["mentor.gurps.ru", "gurps.gmentor.ru", "gmentor.ru", "www.gmentor.ru"];
@@ -934,12 +1813,12 @@ function gcs(source) {
   const data = JSON.parse(source.replace(/^\uFEFF/, ""));
   const rows = [];
   let skipped = 0;
-  function walk(group, items, path) {
+  function walk(group, items, path2) {
     if (!Array.isArray(items)) return;
     for (const entry of items) {
       const base = clean2(entry.name || entry.description);
       if (entry.children?.length) {
-        walk(group, entry.children, base ? [...path, base] : path);
+        walk(group, entry.children, base ? [...path2, base] : path2);
         continue;
       }
       if (!base) {
@@ -947,7 +1826,7 @@ function gcs(source) {
         continue;
       }
       const name = base + (entry.specialization ? " (" + clean2(entry.specialization) + ")" : "");
-      const folders = path.length ? path : entry.tags?.length ? [clean2(entry.tags[0])] : [];
+      const folders = path2.length ? path2 : entry.tags?.length ? [clean2(entry.tags[0])] : [];
       const info = [
         entry.reference,
         String(entry.local_notes || "").replace(/<script[\s\S]*?<\/script>/gi, "").trim()
@@ -1057,7 +1936,7 @@ function browser(root, rows, category, add) {
                 b.disabled = true;
                 b.setText("\u2713");
               } catch (e) {
-                new import_obsidian2.Notice(String(e));
+                new import_obsidian4.Notice(String(e));
               }
             },
             true
@@ -1116,7 +1995,7 @@ function importCatalog(p, done) {
       skipped = result.skipped;
       label2 ||= input.name.replace(/\.[^.]*$/, "");
     } else if (type.value === "mentor") {
-      const response = await (0, import_obsidian2.requestUrl)({ url: mentorUrl(url.value.trim()).data });
+      const response = await (0, import_obsidian4.requestUrl)({ url: mentorUrl(url.value.trim()).data });
       const source = parseMentor(response.text).sheet;
       rows = snapshot(source);
       label2 ||= source.name;
@@ -1127,9 +2006,9 @@ function importCatalog(p, done) {
       label2 ||= f.basename;
     }
     const text = catalogText(rows);
-    const path = await p.sheetPath(label2, "\u0411\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0430 GURPS");
-    const saved = await p.app.vault.create(path + ".md", text);
-    new import_obsidian2.Notice("\u0421\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u043E \u0437\u0430\u043F\u0438\u0441\u0435\u0439 \xB7 " + rows.length + (skipped ? " \xB7 \u043F\u0440\u043E\u043F\u0443\u0449\u0435\u043D\u043E " + skipped : ""));
+    const path2 = await p.sheetPath(label2, "\u0411\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0430 GURPS");
+    const saved = await p.app.vault.create(path2 + ".md", text);
+    new import_obsidian4.Notice("\u0421\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u043E \u0437\u0430\u043F\u0438\u0441\u0435\u0439 \xB7 " + rows.length + (skipped ? " \xB7 \u043F\u0440\u043E\u043F\u0443\u0449\u0435\u043D\u043E " + skipped : ""));
     done(saved, rows);
   });
 }
@@ -1161,7 +2040,7 @@ function library(p, sheet, group, refresh) {
       if (file.path !== source.value) return;
       display(p.sheetId(file) ? snapshot(readSheet(text, file.basename).sheet) : parseCatalog(text));
     } catch (e) {
-      new import_obsidian2.Notice(String(e));
+      new import_obsidian4.Notice(String(e));
     }
   }
   source.onchange = load;
@@ -1194,115 +2073,7 @@ function registerLibrary(p) {
 }
 
 // src/planner.ts
-var import_obsidian3 = require("obsidian");
-
-// src/model.ts
-function localDate() {
-  const now = /* @__PURE__ */ new Date();
-  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())).toISOString().slice(0, 10);
-}
-function calendarDate(epoch, days) {
-  const date = /* @__PURE__ */ new Date(epoch + "T00:00:00Z");
-  if (!Number.isFinite(date.getTime()) || date.toISOString().split("T")[0] !== epoch)
-    throw Error("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0434\u0430\u0442\u0443");
-  date.setUTCDate(date.getUTCDate() + days);
-  if (!Number.isFinite(date.getTime())) throw Error("\u0414\u0430\u0442\u0430 \u0432\u044B\u0445\u043E\u0434\u0438\u0442 \u0437\u0430 \u043F\u0440\u0435\u0434\u0435\u043B\u044B \u043A\u0430\u043B\u0435\u043D\u0434\u0430\u0440\u044F");
-  return date.toISOString().split("T")[0];
-}
-function stamp(data, minute = data.minute, seconds = true) {
-  if (minute > 9e10) return clock(minute, seconds);
-  const date = calendarDate(data.epoch ?? localDate(), Math.floor(minute / 1440));
-  const display = date.replace(/^(\d+)-(\d\d)-(\d\d)$/, "$3.$2.$1");
-  return display + " \xB7 " + clock(minute, seconds).split(" \xB7 ")[1];
-}
-function clamp(n, min, max) {
-  return Math.max(min, Math.min(max, n));
-}
-function position(actor, minute) {
-  let point = actor.origin;
-  for (const leg of actor.legs) {
-    if (minute < leg.start) break;
-    if (minute < leg.end) {
-      const t = (minute - leg.start) / (leg.end - leg.start);
-      return { x: leg.from.x + (leg.to.x - leg.from.x) * t, y: leg.from.y + (leg.to.y - leg.from.y) * t };
-    }
-    point = leg.to;
-  }
-  return point;
-}
-function stopAt(actor, minute) {
-  const here = position(actor, minute);
-  actor.legs = actor.legs.filter((leg) => leg.start < minute);
-  const last = actor.legs.at(-1);
-  if (last && last.end > minute) {
-    last.to = here;
-    last.end = minute;
-  }
-}
-function plan(actors, destination, minute, widthKm, aspect) {
-  const starts = actors.map((actor) => position(actor, minute));
-  function displacement(axis) {
-    const values = starts.map((p) => p[axis]);
-    const center = values.reduce((sum, v) => sum + v, 0) / values.length;
-    return clamp(destination[axis] - center, -Math.min(...values), 1 - Math.max(...values));
-  }
-  const dx = displacement("x");
-  const dy = displacement("y");
-  const km = Math.hypot(dx, dy / aspect) * widthKm;
-  return {
-    km,
-    apply(speed) {
-      if (!(km > 0 && speed > 0 && Number.isFinite(speed))) throw Error("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0441\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u0438 \u0440\u0430\u0441\u0441\u0442\u043E\u044F\u043D\u0438\u0435");
-      const end = minute + 60 * km / speed;
-      actors.forEach((actor, i) => {
-        stopAt(actor, minute);
-        const from = starts[i];
-        actor.legs.push({ start: minute, end, from, to: { x: from.x + dx, y: from.y + dy } });
-      });
-      return end;
-    }
-  };
-}
-function clock(minute, seconds = false) {
-  const ticks = Math.floor(minute * 60 + 1e-6);
-  const value = Math.floor(ticks / 60);
-  const digits = (n) => String(n).padStart(2, "0");
-  const time = digits(Math.floor(value / 60) % 24) + ":" + digits(value % 60);
-  return "\u0414\u0435\u043D\u044C " + (1 + Math.floor(value / 1440)) + " \xB7 " + time + (seconds ? ":" + digits(ticks % 60) : "");
-}
-function arrival(minute) {
-  return Math.ceil(minute * 60 - 1e-6) / 60;
-}
-function travelTime(minutes) {
-  const seconds = Math.max(1, Math.ceil(minutes * 60 - 1e-6));
-  const units = [
-    [Math.floor(seconds / 86400), "\u0434\u043D."],
-    [Math.floor(seconds / 3600) % 24, "\u0447"],
-    [Math.floor(seconds / 60) % 60, "\u043C\u0438\u043D"],
-    [seconds % 60, "\u0441"]
-  ];
-  return units.filter(([n]) => n).map((pair) => pair.join(" ")).join(" ");
-}
-function darkness(minute) {
-  return 0.54 * clamp(0.5 + 1.65 * Math.cos(minute * Math.PI / 720), 0, 1);
-}
-function check(total, target) {
-  if (total <= 4 || total === 5 && target >= 15 || total === 6 && target >= 16) return "\u041A\u0440\u0438\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0443\u0441\u043F\u0435\u0445";
-  if (total === 18 || total === 17 && target <= 15 || total >= target + 10) return "\u041A\u0440\u0438\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u043F\u0440\u043E\u0432\u0430\u043B";
-  if (total >= 17 || total > target) return "\u041F\u0440\u043E\u0432\u0430\u043B";
-  return "\u0423\u0441\u043F\u0435\u0445";
-}
-function roll(count, modifier, target) {
-  if (!Number.isInteger(count) || count < 1 || count > 100 || !Number.isSafeInteger(modifier))
-    throw Error("\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043E\u0442 1 \u0434\u043E 100 \u043A\u0443\u0431\u0438\u043A\u043E\u0432 \u0438 \u0446\u0435\u043B\u0443\u044E \u043F\u043E\u043F\u0440\u0430\u0432\u043A\u0443");
-  const dice = Array.from({ length: count }, () => 1 + Math.floor(6 * Math.random()));
-  const sum = dice.reduce((a, b) => a + b, 0);
-  const sign = modifier ? (modifier > 0 ? "+" : "") + modifier : "";
-  const faces = "[" + dice.join(" \xB7 ") + "]";
-  if (target === void 0) return `${count}d6${sign}  ${faces} = ${sum + modifier}`;
-  const level = target + modifier;
-  return `${faces} = ${sum} \u043F\u0440\u043E\u0442\u0438\u0432 ${level} \xB7 ${check(sum, level)}`;
-}
+var import_obsidian5 = require("obsidian");
 
 // src/calendar.ts
 function isoMinute(epoch, minute) {
@@ -1331,7 +2102,7 @@ function segment(start, end, left, span) {
 var PLAN = "gurps-plan";
 var kinds = ["\u0421\u043E\u0431\u044B\u0442\u0438\u0435", "\u0417\u0430\u0434\u0430\u043D\u0438\u0435", "\u0421\u0446\u0435\u043D\u0430", "\u0423\u043B\u0438\u043A\u0430", "\u0417\u0430\u043C\u0435\u0442\u043A\u0430"];
 var states = ["\u0412 \u043F\u043B\u0430\u043D\u0430\u0445", "\u0412 \u043F\u0440\u043E\u0446\u0435\u0441\u0441\u0435", "\u0413\u043E\u0442\u043E\u0432\u043E", "\u041E\u0442\u043C\u0435\u043D\u0435\u043D\u043E"];
-var options = (a) => a.map((v) => [v, v]);
+var options2 = (a) => a.map((v) => [v, v]);
 function dateText(epoch, n) {
   const [date, time] = isoMinute(epoch, n).split("T");
   return date.split("-").reverse().join(".") + " " + time;
@@ -1378,8 +2149,8 @@ function planDialog(p, kind, existing, track = "", minute = p.data.minute) {
   d.modalEl.addClass("ga-plan-modal");
   const epoch = p.data.epoch;
   const title = d.input("\u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435", existing?.title);
-  const type = d.pick("\u0412\u0438\u0434", options(kinds), kind);
-  const status = d.pick("\u0421\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u0435", options(states), existing?.status ?? states[0]);
+  const type = d.pick("\u0412\u0438\u0434", options2(kinds), kind);
+  const status = d.pick("\u0421\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u0435", options2(states), existing?.status ?? states[0]);
   const lane = d.input("\u0421\u044E\u0436\u0435\u0442\u043D\u0430\u044F \u043B\u0438\u043D\u0438\u044F", existing?.track || track || "\u041E\u0441\u043D\u043E\u0432\u043D\u0430\u044F \u043B\u0438\u043D\u0438\u044F");
   const list = d.form.createEl("datalist", { attr: { id: crypto.randomUUID() } });
   for (const name of new Set(collect(p).rows.map((r) => r.track))) list.createEl("option", { value: name });
@@ -1435,12 +2206,12 @@ function planDialog(p, kind, existing, track = "", minute = p.data.minute) {
     if (existing?.file) {
       await p.app.fileManager.processFrontMatter(existing.file, (fm) => Object.assign(fm, fields));
     } else {
-      const path = await p.sheetPath(name, "\u041A\u0430\u043C\u043F\u0430\u043D\u0438\u044F");
-      const meta = (0, import_obsidian3.stringifyYaml)({ tags: ["gurps/campaign"], "gm-id": crypto.randomUUID(), ...fields });
+      const path2 = await p.sheetPath(name, "\u041A\u0430\u043C\u043F\u0430\u043D\u0438\u044F");
+      const meta = (0, import_obsidian5.stringifyYaml)({ tags: ["gurps/campaign"], "gm-id": crypto.randomUUID(), ...fields });
       const content = "---\n" + meta.trimEnd() + "\n---\n\n" + (body?.value.trim() || "") + (type.value === "\u0417\u0430\u0434\u0430\u043D\u0438\u0435" ? "\n\n## \u042D\u0442\u0430\u043F\u044B\n\n- [ ] " : "") + "\n";
-      await p.app.vault.create(path + ".md", content);
+      await p.app.vault.create(path2 + ".md", content);
     }
-    new import_obsidian3.Notice(existing ? "\u041F\u043B\u0430\u043D \u043E\u0431\u043D\u043E\u0432\u043B\u0451\u043D" : "\u0412 \u043F\u043B\u0430\u043D \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u043E \xB7 " + name);
+    new import_obsidian5.Notice(existing ? "\u041F\u043B\u0430\u043D \u043E\u0431\u043D\u043E\u0432\u043B\u0451\u043D" : "\u0412 \u043F\u043B\u0430\u043D \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u043E \xB7 " + name);
   });
 }
 async function showPlan(p) {
@@ -1452,7 +2223,7 @@ async function showPlan(p) {
   }
   await ws.revealLeaf(leaf);
 }
-var Planner = class extends import_obsidian3.ItemView {
+var Planner = class extends import_obsidian5.ItemView {
   constructor(leaf, p) {
     super(leaf);
     this.p = p;
@@ -1516,12 +2287,12 @@ var Planner = class extends import_obsidian3.ItemView {
     const { rows, errors } = collect(this.p);
     const names = [...new Set(rows.map((r) => r.track))];
     if (!names.includes(this.lane)) this.lane = "";
-    const lane = select(bar, [["", "\u0412\u0441\u0435 \u043B\u0438\u043D\u0438\u0438"], ...options(names)], this.lane);
+    const lane = select(bar, [["", "\u0412\u0441\u0435 \u043B\u0438\u043D\u0438\u0438"], ...options2(names)], this.lane);
     lane.onchange = () => {
       this.lane = lane.value;
       this.draw();
     };
-    const status = select(bar, [["", "\u0412\u0441\u0435 \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F"], ...options(states)], this.filter);
+    const status = select(bar, [["", "\u0412\u0441\u0435 \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F"], ...options2(states)], this.filter);
     status.onchange = () => {
       this.filter = status.value;
       this.draw();
@@ -1566,7 +2337,7 @@ var Planner = class extends import_obsidian3.ItemView {
     const count = this.step === 60 ? 12 : 10;
     const left = (Math.floor(center / this.step) - 1) * this.step, span = this.step * count;
     const { rows } = collect(this.p);
-    const visible = rows.filter(
+    const visible2 = rows.filter(
       (r) => (!this.lane || r.track === this.lane) && (!this.filter || r.status === this.filter) && [r.title, r.track, r.kind, ...r.links].join(" ").toLowerCase().includes(this.query.trim().toLowerCase())
     );
     root.empty();
@@ -1587,9 +2358,9 @@ var Planner = class extends import_obsidian3.ItemView {
     const board = root.createDiv({ cls: "ga-gantt" });
     board.style.setProperty("--ga-cols", String(count));
     const line = (cls = "") => board.createDiv({ cls: "ga-plan-row " + cls });
-    const labels2 = line("ga-plan-labels");
-    labels2.createSpan({ text: "\u0417\u0430\u043F\u0438\u0441\u0438 \xB7 " + visible.length });
-    const ticks = labels2.createDiv({ cls: "ga-plan-ticks" });
+    const labels3 = line("ga-plan-labels");
+    labels3.createSpan({ text: "\u0417\u0430\u043F\u0438\u0441\u0438 \xB7 " + visible2.length });
+    const ticks = labels3.createDiv({ cls: "ga-plan-ticks" });
     for (let i = 0; i < count; i++) {
       const at = left + this.step * i;
       const value = dateText(epoch, at);
@@ -1602,15 +2373,15 @@ var Planner = class extends import_obsidian3.ItemView {
       tick.title = "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0441\u043E\u0431\u044B\u0442\u0438\u0435 \xB7 " + value;
       tick.toggleClass("is-now", data.minute >= at && data.minute < at + this.step);
     }
-    if (!visible.length)
+    if (!visible2.length)
       root.createDiv({
         cls: "ga-empty",
         text: rows.length ? "\u041D\u0435\u0442 \u0437\u0430\u043F\u0438\u0441\u0435\u0439 \u043F\u043E \u0437\u0430\u0434\u0430\u043D\u043D\u044B\u043C \u0444\u0438\u043B\u044C\u0442\u0440\u0430\u043C" : "\u041D\u0430\u0436\u043C\u0438\u0442\u0435 \u043D\u0430 \u0434\u0430\u0442\u0443 \u0438\u043B\u0438 \u0441\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u0437\u0430\u0434\u0430\u043D\u0438\u0435. \u0414\u043B\u044F \u043F\u0430\u0440\u0430\u043B\u043B\u0435\u043B\u044C\u043D\u043E\u0433\u043E \u0441\u044E\u0436\u0435\u0442\u0430 \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u0434\u0440\u0443\u0433\u043E\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u043B\u0438\u043D\u0438\u0438."
       });
-    for (const name of new Set(visible.map((r) => r.track))) {
+    for (const name of new Set(visible2.map((r) => r.track))) {
       const section = line("ga-plan-track");
       section.createEl("strong", { text: name });
-      const items = visible.filter((r) => r.track === name);
+      const items = visible2.filter((r) => r.track === name);
       section.createSpan({
         text: items.filter((i) => i.status === states[2]).length + " \u0438\u0437 " + items.length + " \u0437\u0430\u0432\u0435\u0440\u0448\u0435\u043D\u043E"
       });
@@ -1639,7 +2410,7 @@ var Planner = class extends import_obsidian3.ItemView {
           "\u041F\u0435\u0440\u0435\u0432\u0435\u0441\u0442\u0438 \u0447\u0430\u0441\u044B \u043A\u0430\u0440\u0442\u044B \u043D\u0430 \u043D\u0430\u0447\u0430\u043B\u043E",
           "clock-arrow-up",
           () => {
-            if (r.start < 0) return void new import_obsidian3.Notice("\u042D\u0442\u0430 \u0434\u0430\u0442\u0430 \u0440\u0430\u043D\u044C\u0448\u0435 \u043F\u0435\u0440\u0432\u043E\u0433\u043E \u0434\u043D\u044F \u043A\u0430\u043C\u043F\u0430\u043D\u0438\u0438");
+            if (r.start < 0) return void new import_obsidian5.Notice("\u042D\u0442\u0430 \u0434\u0430\u0442\u0430 \u0440\u0430\u043D\u044C\u0448\u0435 \u043F\u0435\u0440\u0432\u043E\u0433\u043E \u0434\u043D\u044F \u043A\u0430\u043C\u043F\u0430\u043D\u0438\u0438");
             this.base = void 0;
             data.minute = r.start;
             this.p.refresh();
@@ -1652,12 +2423,12 @@ var Planner = class extends import_obsidian3.ItemView {
         if (r.links.length) {
           const links = info.createDiv({ cls: "ga-task-links" });
           for (const l of r.links) {
-            const path = l.replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0];
+            const path2 = l.replace(/^\[\[/, "").replace(/\]\]$/, "").split("|")[0];
             button(
               links,
-              path.split("/").pop() || path,
+              path2.split("/").pop() || path2,
               "",
-              () => void this.app.workspace.openLinkText(path, r.file?.path ?? "", "tab")
+              () => void this.app.workspace.openLinkText(path2, r.file?.path ?? "", "tab")
             );
           }
         }
@@ -1692,10 +2463,422 @@ var Planner = class extends import_obsidian3.ItemView {
 };
 
 // src/main.ts
-var import_obsidian9 = require("obsidian");
+var import_obsidian12 = require("obsidian");
+
+// src/tactics.ts
+var import_obsidian6 = require("obsidian");
+var Tactics = class {
+  constructor(p, redraw, selectActor) {
+    this.p = p;
+    this.redraw = redraw;
+    this.selectActor = selectActor;
+  }
+  p;
+  redraw;
+  selectActor;
+  tool = "hand";
+  points = [];
+  cursor;
+  measurement;
+  angle = 120;
+  overlay;
+  scale;
+  guide;
+  buttons = /* @__PURE__ */ new Map();
+  battle = false;
+  scene;
+  frame;
+  showMask = false;
+  drag;
+  last;
+  get masking() {
+    return this.tool === "hide" || this.tool === "reveal";
+  }
+  pick(tool) {
+    this.tool = tool;
+    this.points = [];
+    this.cursor = void 0;
+    this.updateGuide();
+    this.redraw();
+  }
+  updateGuide() {
+    this.guide.empty();
+    for (const [key, b] of this.buttons) b.setAttribute("aria-pressed", String(key === this.tool));
+    this.overlay.parentElement?.toggleClass("ga-measuring", this.tool !== "hand");
+    if (this.masking) {
+      this.guide.createSpan({
+        text: (this.tool === "hide" ? "\u0421\u043A\u0440\u044B\u0442\u044C" : "\u041E\u0442\u043A\u0440\u044B\u0442\u044C") + " \xB7 \u0442\u043E\u0447\u0435\u043A " + this.points.length
+      });
+      button(
+        this.guide,
+        "\u0423\u0431\u0440\u0430\u0442\u044C \u0442\u043E\u0447\u043A\u0443",
+        "undo-2",
+        () => {
+          this.points.pop();
+          this.updateGuide();
+          this.redraw();
+        },
+        true
+      );
+      button(this.guide, "\u0417\u0430\u043C\u043A\u043D\u0443\u0442\u044C", "check", () => this.finish()).disabled = this.points.length < 3;
+    } else if (this.tool !== "hand") {
+      this.guide.createSpan({ text: "\u041F\u0440\u043E\u0442\u044F\u043D\u0438\u0442\u0435 \u043E\u0442 \u0446\u0435\u043D\u0442\u0440\u0430 \u0438\u043B\u0438 \u0436\u0435\u0442\u043E\u043D\u0430" });
+      if (this.tool === "cone") {
+        const angle = select(
+          this.guide,
+          [30, 60, 90, 120, 180, 240, 270].map((n) => [String(n), n + "\xB0"]),
+          String(this.angle)
+        );
+        angle.onchange = () => {
+          this.angle = +angle.value;
+          if (this.measurement) this.measurement.angle = this.angle;
+          this.redraw();
+        };
+      }
+    }
+    if (this.measurement && this.tool === "hand") {
+      this.guide.createSpan({
+        text: this.measurement.kind === "ruler" ? "\u041B\u0438\u043D\u0435\u0439\u043A\u0430" : this.measurement.kind === "cone" ? "\u0414\u0443\u0433\u0430 \u043E\u0431\u0437\u043E\u0440\u0430" : "\u0420\u0430\u0434\u0438\u0443\u0441"
+      });
+    }
+    const mark = this.measurement;
+    if (mark && mark.kind !== "ruler" && this.tool === "hand" && this.frame && this.scene) {
+      const aspect = this.frame.width / this.frame.height, km = this.scene.widthKm;
+      const radius = metres(mark.from, mark.to, km, aspect);
+      const input = this.guide.createEl("input", {
+        value: String(+radius.toFixed(2)),
+        attr: { "aria-label": "\u0422\u043E\u0447\u043D\u044B\u0439 \u0440\u0430\u0434\u0438\u0443\u0441 \u0432 \u043C\u0435\u0442\u0440\u0430\u0445" }
+      });
+      input.type = "number";
+      input.step = "any";
+      input.min = "0";
+      this.guide.createSpan({ text: "\u043C" });
+      input.onchange = () => {
+        if (!input.value || !input.checkValidity() || !Number.isFinite(+input.value)) return;
+        const angle = Math.atan2((mark.to.y - mark.from.y) / aspect, mark.to.x - mark.from.x);
+        const length = +input.value / (km * 1e3);
+        mark.to = {
+          x: mark.from.x + Math.cos(angle) * length,
+          y: mark.from.y + Math.sin(angle) * length * aspect
+        };
+        this.redraw();
+      };
+      input.onkeydown = (e) => {
+        if (e.key === "Enter") input.blur();
+      };
+    }
+    if (this.tool !== "hand" || this.measurement)
+      button(
+        this.guide,
+        "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C \xB7 Esc",
+        "x",
+        () => {
+          this.measurement = void 0;
+          this.pick("hand");
+        },
+        true
+      );
+  }
+  commitMask(reveal, points) {
+    const sight = this.scene.sight ??= {};
+    (sight.mask ??= []).push({ reveal, points });
+    this.showMask = true;
+    this.p.save();
+    this.pick("hand");
+  }
+  finish() {
+    if (this.points.length < 3) return void new import_obsidian6.Notice("\u041E\u0442\u043C\u0435\u0442\u044C\u0442\u0435 \u0445\u043E\u0442\u044F \u0431\u044B \u0442\u0440\u0438 \u0442\u043E\u0447\u043A\u0438");
+    this.commitMask(this.tool === "reveal", this.points);
+  }
+  audienceMenu(b) {
+    const menu = new import_obsidian6.Menu();
+    const action = (title, icon2, fn) => menu.addItem((i) => i.setTitle(title).setIcon(icon2).onClick(fn));
+    if (audience(this.p).length)
+      action("\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u043E\u043A\u043D\u043E \u0438\u0433\u0440\u043E\u043A\u043E\u0432", "monitor-off", () => {
+        for (const leaf of audience(this.p)) leaf.detach();
+        this.redraw();
+      });
+    else
+      action("\u041E\u043A\u043D\u043E \u0438\u0433\u0440\u043E\u043A\u043E\u0432", "monitor", async () => {
+        await showAudience(this.p);
+        this.redraw();
+        if (!this.scene?.sight?.mask?.length)
+          new import_obsidian6.Notice("\u041A\u0430\u0440\u0442\u0430 \u0437\u0430\u043A\u0440\u044B\u0442\u0430. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u043E\u0431\u043B\u0430\u0441\u0442\u044C \u0447\u0435\u0440\u0435\u0437 \u043C\u0435\u043D\u044E \xAB\u0418\u0433\u0440\u043E\u043A\u0438\xBB.");
+      });
+    menu.addSeparator();
+    action("\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043E\u0431\u043B\u0430\u0441\u0442\u044C", "scan", () => this.pick("reveal"));
+    action("\u0421\u043A\u0440\u044B\u0442\u044C \u043E\u0431\u043B\u0430\u0441\u0442\u044C", "scan-line", () => this.pick("hide"));
+    action("\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432\u0441\u044E \u043A\u0430\u0440\u0442\u0443", "eye", () => {
+      const d = new Dialog(this.p.app, "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043A\u0430\u0440\u0442\u0443 \u0446\u0435\u043B\u0438\u043A\u043E\u043C?");
+      d.help(
+        "\u0418\u0433\u0440\u043E\u043A\u0438 \u0443\u0432\u0438\u0434\u044F\u0442 \u0432\u0441\u0435 \u043A\u043E\u043C\u043D\u0430\u0442\u044B \u0438 \u0432\u0441\u0435 \u0436\u0435\u0442\u043E\u043D\u044B, \u043A\u0440\u043E\u043C\u0435 \u043E\u0442\u043C\u0435\u0447\u0435\u043D\u043D\u044B\u0445 \u043A\u0430\u043A \u0441\u043A\u0440\u044B\u0442\u044B\u0435. \u041C\u0435\u0442\u043A\u0438 \u0432\u0438\u0434\u043D\u044B \u0442\u043E\u043B\u044C\u043A\u043E \u0441 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u044F \u043C\u0430\u0441\u0442\u0435\u0440\u0430."
+      );
+      d.submit("\u041E\u0442\u043A\u0440\u044B\u0442\u044C", () => this.commitMask(true, whole));
+    });
+    action("\u0417\u0430\u043A\u0440\u044B\u0442\u044C \u0432\u0441\u044E \u043A\u0430\u0440\u0442\u0443", "eye-off", () => this.commitMask(false, whole));
+    if (this.scene?.sight?.mask?.length)
+      action("\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u0435 \u0438\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u0435", "undo-2", () => {
+        this.scene?.sight?.mask?.pop();
+        this.p.save();
+        this.pick("hand");
+      });
+    action(this.showMask ? "\u0423\u0431\u0440\u0430\u0442\u044C \u043C\u0430\u0441\u043A\u0443 \u0443 \u043C\u0430\u0441\u0442\u0435\u0440\u0430" : "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u043C\u0430\u0441\u043A\u0443 \u0443 \u043C\u0430\u0441\u0442\u0435\u0440\u0430", "contrast", () => {
+      this.showMask = !this.showMask;
+      this.redraw();
+    });
+    const rect = b.getBoundingClientRect();
+    menu.showAtPosition({ x: rect.left, y: rect.bottom });
+  }
+  mount(stage, bar, map, battle) {
+    if (map !== this.scene) {
+      this.measurement = void 0;
+      this.last = void 0;
+      this.showMask = false;
+    }
+    this.frame = void 0;
+    this.scene = map;
+    this.battle = battle;
+    this.tool = "hand";
+    this.points = [];
+    this.drag = void 0;
+    this.buttons.clear();
+    const players = button(bar, "\u0418\u0433\u0440\u043E\u043A\u0438", "monitor", () => this.audienceMenu(players));
+    this.overlay = stage.createEl("canvas", { cls: "ga-overlay" });
+    const bar2 = stage.createDiv({ cls: "ga-instruments" });
+    const tool = (id, name, icon2) => {
+      const b = button(bar2, name, icon2, () => this.pick(this.tool === id ? "hand" : id), true);
+      this.buttons.set(id, b);
+    };
+    tool("hand", "\u0412\u044B\u0431\u043E\u0440 \u0438 \u043F\u0435\u0440\u0435\u0442\u0430\u0441\u043A\u0438\u0432\u0430\u043D\u0438\u0435", "hand");
+    tool("ruler", "\u041B\u0438\u043D\u0435\u0439\u043A\u0430", "ruler");
+    tool("radius", "\u0420\u0430\u0434\u0438\u0443\u0441", "circle-dashed");
+    tool("cone", "\u0414\u0443\u0433\u0430 \u043E\u0431\u0437\u043E\u0440\u0430", "scan-eye");
+    const sight = map.sight ??= {};
+    const hex = button(
+      bar2,
+      "\u041C\u0435\u0442\u0440\u043E\u0432\u044B\u0435 \u0433\u0435\u043A\u0441\u044B",
+      "hexagon",
+      () => {
+        sight.grid = !(sight.grid ?? battle);
+        hex.setAttribute("aria-pressed", String(sight.grid));
+        this.p.save();
+        this.redraw();
+      },
+      true
+    );
+    hex.setAttribute("aria-pressed", String(sight.grid ?? battle));
+    const magnet = button(
+      bar2,
+      "\u041F\u0440\u0438\u0432\u044F\u0437\u043A\u0430 \u043A \u0433\u0435\u043A\u0441\u0430\u043C 1 \u043C",
+      "magnet",
+      () => {
+        sight.snap = !sight.snap;
+        magnet.setAttribute("aria-pressed", String(!!sight.snap));
+        this.p.save();
+      },
+      true
+    );
+    magnet.setAttribute("aria-pressed", String(!!sight.snap));
+    this.scale = bar2.createSpan();
+    this.guide = stage.createDiv({ cls: "ga-guide" });
+    this.updateGuide();
+    stage.tabIndex = 0;
+    stage.onkeydown = (e) => {
+      if (e.key === "Escape") {
+        this.measurement = void 0;
+        this.pick("hand");
+      }
+      if (this.masking && e.key === "Enter") {
+        e.preventDefault();
+        this.finish();
+      }
+    };
+    stage.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (e.button !== 0 || this.tool === "hand" || e.target.closest(".ga-tools,.ga-instruments,.ga-floors,.ga-guide") || !this.frame)
+          return;
+        e.preventDefault();
+        e.stopPropagation();
+        stage.focus({ preventScroll: true });
+        const at = this.coords(e);
+        if (this.masking) {
+          if (this.points.length >= 3 && metres(at, this.points[0], map.widthKm, this.frame.width / this.frame.height) * this.frame.width / (map.widthKm * 1e3) < 9)
+            return this.finish();
+          this.points.push(at);
+          this.updateGuide();
+          this.redraw();
+          return;
+        }
+        const token = e.target.closest(".ga-token");
+        const a = map.actors.find((a2) => a2.id === token?.dataset.actor);
+        this.measurement = {
+          kind: this.tool,
+          from: a ? position(a, this.p.data.minute) : at,
+          to: at,
+          angle: this.angle,
+          actor: a?.id
+        };
+        stage.setPointerCapture(e.pointerId);
+        const update = (ev) => {
+          if (this.measurement) this.measurement.to = this.coords(ev);
+          this.redraw();
+        };
+        stage.onpointermove = update;
+        stage.onpointerup = (ev) => {
+          update(ev);
+          this.pick("hand");
+        };
+        stage.onlostpointercapture = () => {
+          stage.onpointermove = stage.onpointerup = null;
+        };
+      },
+      true
+    );
+    stage.addEventListener("pointermove", (e) => {
+      if (!this.masking || !this.frame) return;
+      this.cursor = this.coords(e);
+      this.redraw();
+    });
+    stage.addEventListener(
+      "contextmenu",
+      (e) => {
+        if (this.tool === "hand") return;
+        e.preventDefault();
+        e.stopPropagation();
+        if (this.masking && this.points.length >= 3) this.finish();
+        else this.pick("hand");
+      },
+      true
+    );
+  }
+  coords(e) {
+    const rect = this.overlay.getBoundingClientRect(), f = this.frame;
+    return {
+      x: clamp((e.clientX - rect.left - f.left) / f.width, 0, 1),
+      y: clamp((e.clientY - rect.top - f.top) / f.height, 0, 1)
+    };
+  }
+  draw(f, camera) {
+    const firstFrame = !this.frame;
+    this.frame = f;
+    if (firstFrame && this.measurement) this.updateGuide();
+    const map = this.scene;
+    const w = this.overlay.clientWidth, h = this.overlay.clientHeight;
+    const ctx = canvasContext(this.overlay, w, h);
+    if (this.masking || this.showMask) fog(ctx, f, map.sight?.mask ?? [], 0.56);
+    const enabled = map.sight?.grid ?? this.battle;
+    this.scale.setText(enabled ? lengthLabel(grid(ctx, f, map)) : "");
+    if (this.measurement) {
+      const mark = this.measurement;
+      const a = map.actors.find((a2) => a2.id === mark.actor);
+      if (a && mark.kind !== "ruler" && this.tool === "hand") {
+        const origin = this.preview(a) ?? position(a, this.p.data.minute);
+        measure(ctx, f, map, {
+          ...mark,
+          from: origin,
+          to: { x: origin.x + mark.to.x - mark.from.x, y: origin.y + mark.to.y - mark.from.y }
+        });
+      } else measure(ctx, f, map, mark);
+    }
+    if (this.masking)
+      draft(ctx, f, this.cursor ? [...this.points, this.cursor] : this.points, this.tool === "reveal");
+    if (this.drag) {
+      const i = this.drag.group.indexOf(this.drag.actor);
+      measure(ctx, f, map, { kind: "ruler", from: this.drag.starts[i], to: this.drag.to[i] });
+    }
+    syncAudience(this.p, map, camera);
+  }
+  preview(a) {
+    if (this.drag) return this.drag.to[this.drag.group.indexOf(a)];
+  }
+  get canUndo() {
+    return !!this.last && this.last.group.every(
+      (a, i) => this.scene?.actors.includes(a) && JSON.stringify(a.legs) === JSON.stringify(this.last.saved[i])
+    );
+  }
+  undo() {
+    if (!this.canUndo) return;
+    this.last.group.forEach((a, i) => a.legs = this.last.legs[i]);
+    this.last = void 0;
+    this.p.save();
+    this.redraw();
+  }
+  draggable(el, a, selected) {
+    el.dataset.actor = a.id;
+    el.ondragstart = (e) => e.preventDefault();
+    let suppress = false;
+    el.addEventListener(
+      "click",
+      (e) => {
+        if (suppress) {
+          e.stopImmediatePropagation();
+          e.preventDefault();
+          suppress = false;
+        }
+      },
+      true
+    );
+    el.onpointerdown = (e) => {
+      if (e.button !== 0 || this.tool !== "hand" || !this.frame) return;
+      e.stopPropagation();
+      suppress = false;
+      const map = this.scene, minute = this.p.data.minute, f = this.frame;
+      const group = selected.has(a.id) ? map.actors.filter((v) => selected.has(v.id)) : [a];
+      const starts = group.map((actor) => position(actor, minute));
+      const first = starts[group.indexOf(a)];
+      el.setPointerCapture(e.pointerId);
+      const update = (ev) => {
+        const x = ev.clientX - e.clientX, y = ev.clientY - e.clientY;
+        if (!suppress && Math.hypot(x, y) < 4) return;
+        if (!suppress && !selected.has(a.id)) this.selectActor(a);
+        suppress = true;
+        const pt = { x: first.x + x / f.width, y: first.y + y / f.height };
+        const destination = map.sight?.snap && !ev.altKey ? snap(pt, map.widthKm, f.width / f.height) : pt;
+        const delta = groupDelta(starts, { x: destination.x - first.x, y: destination.y - first.y });
+        const to = starts.map((p) => ({ x: p.x + delta.x, y: p.y + delta.y }));
+        this.drag = { group, minute, actor: a, starts, to };
+        this.redraw();
+      };
+      el.onpointermove = update;
+      el.onpointerup = (ev) => {
+        update(ev);
+        const pending = this.drag;
+        this.drag = void 0;
+        if (!pending) return;
+        if (pending.to.every((pt, i) => pt.x === starts[i].x && pt.y === starts[i].y)) {
+          this.redraw();
+          return;
+        }
+        const apply = () => {
+          const legs = structuredClone(group.map((v) => v.legs));
+          group.forEach((v, i) => relocate(v, minute, pending.to[i]));
+          this.last = { group, legs, saved: structuredClone(group.map((v) => v.legs)) };
+          this.p.save();
+          this.redraw();
+        };
+        if (group.some((v) => v.legs.some((l) => l.end > minute))) {
+          this.redraw();
+          const d = new Dialog(this.p.app, "\u0418\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u043F\u043E\u0437\u0438\u0446\u0438\u044E \u0441\u0435\u0439\u0447\u0430\u0441?");
+          d.help(
+            "\u0411\u0443\u0434\u0443\u0449\u0438\u0435 \u0443\u0447\u0430\u0441\u0442\u043A\u0438 \u043C\u0430\u0440\u0448\u0440\u0443\u0442\u043E\u0432 \u0432\u044B\u0434\u0435\u043B\u0435\u043D\u043D\u044B\u0445 \u0436\u0435\u0442\u043E\u043D\u043E\u0432 \u0431\u0443\u0434\u0443\u0442 \u043E\u0442\u043C\u0435\u043D\u0435\u043D\u044B. \u0423\u0436\u0435 \u043F\u0440\u043E\u0439\u0434\u0435\u043D\u043D\u044B\u0439 \u043F\u0443\u0442\u044C \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u0441\u044F."
+          );
+          d.submit("\u041F\u0435\u0440\u0435\u0441\u0442\u0430\u0432\u0438\u0442\u044C", apply);
+        } else apply();
+      };
+      el.onlostpointercapture = () => {
+        el.onpointermove = el.onpointerup = null;
+        if (this.drag) {
+          this.drag = void 0;
+          this.redraw();
+        }
+      };
+    };
+  }
+};
 
 // src/atlas.ts
-var import_obsidian6 = require("obsidian");
+var import_obsidian9 = require("obsidian");
 
 // src/folder-ui.ts
 function folderControls(app, s, key, head, commit, query = "") {
@@ -1703,8 +2886,8 @@ function folderControls(app, s, key, head, commit, query = "") {
   const choices2 = (exclude = "") => [
     ["", "\u0411\u0435\u0437 \u043F\u0430\u043F\u043A\u0438"],
     ...tree.folders.flatMap((f) => {
-      const path = pathTo(tree, f.id, exclude);
-      return path ? [[f.id, path.join(" / ")]] : [];
+      const path2 = pathTo(tree, f.id, exclude);
+      return path2 ? [[f.id, path2.join(" / ")]] : [];
     })
   ];
   function edit(parent = "", folder) {
@@ -1839,7 +3022,7 @@ function editorTree(app, sheet, key, parent, redraw) {
 }
 
 // src/editor.ts
-var import_obsidian4 = require("obsidian");
+var import_obsidian7 = require("obsidian");
 function field2(parent, label2, value, set, hint = "") {
   const box = parent.createEl("label");
   if (label2) box.createSpan({ text: label2 });
@@ -1932,7 +3115,7 @@ function effectsPanel(plugin, page, sheet, refresh) {
   });
   const sources = [...new Set([...sheet.traits, ...sheet.gear].filter(Boolean).map(traitName))];
   const targets = [...attributes, ...groups.flatMap((g) => sheet.lists[g].map((e) => e.name))];
-  const options2 = (values, selected) => [.../* @__PURE__ */ new Set([selected, ...values])].map((v) => [v, v]);
+  const options3 = (values, selected) => [.../* @__PURE__ */ new Set([selected, ...values])].map((v) => [v, v]);
   const draw = editorTree(
     plugin.app,
     sheet,
@@ -1943,8 +3126,8 @@ function effectsPanel(plugin, page, sheet, refresh) {
   draw()(page, sheet.effects.length, (box, index) => {
     const effect = sheet.effects[index];
     const row = box.createDiv({ cls: "ga-effect" });
-    const source = select(row, options2(sources, effect.source), effect.source);
-    const target = select(row, options2(targets, effect.target), effect.target);
+    const source = select(row, options3(sources, effect.source), effect.source);
+    const target = select(row, options3(targets, effect.target), effect.target);
     source.onchange = () => {
       effect.source = source.value;
       refresh();
@@ -1976,7 +3159,7 @@ function effectsPanel(plugin, page, sheet, refresh) {
     );
   });
   button(page, "\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u043C\u043E\u0434\u0438\u0444\u0438\u043A\u0430\u0442\u043E\u0440", "plus", () => {
-    if (!sources.length) return void new import_obsidian4.Notice("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0434\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u0447\u0435\u0440\u0442\u0443 \u0438\u043B\u0438 \u043F\u0440\u0435\u0434\u043C\u0435\u0442");
+    if (!sources.length) return void new import_obsidian7.Notice("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0434\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u0447\u0435\u0440\u0442\u0443 \u0438\u043B\u0438 \u043F\u0440\u0435\u0434\u043C\u0435\u0442");
     sheet.effects.push({ source: sources[0], target: "DX", amount: 1, perLevel: false });
     effectsPanel(plugin, page, sheet, refresh);
     refresh();
@@ -2036,7 +3219,7 @@ function entries(plugin, parent, items, sheet, attack, refresh) {
             const sample = instantiate(sheet);
             plugin.dice(entry.name, +sample.rolls[index()].value);
           } catch (e) {
-            new import_obsidian4.Notice(String(e));
+            new import_obsidian7.Notice(String(e));
           }
         },
         true
@@ -2070,9 +3253,9 @@ function entries(plugin, parent, items, sheet, attack, refresh) {
         refresh();
       };
       if (rule) {
-        const options2 = (values) => values.map((v) => [v, v]);
-        const attr = select(settings, options2(["ST", "DX", "IQ", "HT", "WILL", "PER"]), rule.attribute);
-        const difficulty = select(settings, options2(["E", "A", "H", "VH", "W"]), rule.difficulty);
+        const options3 = (values) => values.map((v) => [v, v]);
+        const attr = select(settings, options3(["ST", "DX", "IQ", "HT", "WILL", "PER"]), rule.attribute);
+        const difficulty = select(settings, options3(["E", "A", "H", "VH", "W"]), rule.difficulty);
         const set = () => {
           entry.value = attr.value + "/" + difficulty.value + "@" + points.value;
           refresh();
@@ -2117,15 +3300,15 @@ function entries(plugin, parent, items, sheet, attack, refresh) {
         "link",
         () => {
           const dialog = new Dialog(plugin.app, "\u0422\u0440\u0435\u0431\u043E\u0432\u0430\u043D\u0438\u0435 \xB7 " + entry.name);
-          const options2 = [
+          const options3 = [
             ...attributes,
             ...sheet.traits.map(traitName),
             ...groups.flatMap((g) => sheet.lists[g].filter((r) => r !== entry).map((r) => r.name))
           ];
           const choice = dialog.pick(
             "\u0425\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A\u0430, \u0447\u0435\u0440\u0442\u0430 \u0438\u043B\u0438 \u043D\u0430\u0432\u044B\u043A",
-            options2.map((v) => [v, v]),
-            options2[0]
+            options3.map((v) => [v, v]),
+            options3[0]
           );
           const minimum = dialog.input("\u041C\u0438\u043D\u0438\u043C\u0430\u043B\u044C\u043D\u044B\u0439 \u0443\u0440\u043E\u0432\u0435\u043D\u044C", "1");
           dialog.submit("\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C", () => {
@@ -2222,7 +3405,7 @@ async function editSheet(plugin, file, initial = "\u041F\u0435\u0440\u0441\u043E
       cls: "ga-hint",
       text: "\u0427\u0438\u0441\u043B\u043E \u0438\u043B\u0438 \u0434\u0438\u0430\u043F\u0430\u0437\u043E\u043D, \u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 8\u201312. \u041F\u0443\u0441\u0442\u043E\u0435 \u043F\u043E\u043B\u0435 \u0431\u0435\u0440\u0451\u0442 \u0440\u0430\u0441\u0447\u0451\u0442\u043D\u043E\u0435 \u0437\u043D\u0430\u0447\u0435\u043D\u0438\u0435. \u0414\u043B\u044F \u0448\u0430\u0431\u043B\u043E\u043D\u0430 \u043E\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u0442\u0435\u043A\u0443\u0449\u0438\u0435 HP \u0438 FP \u043F\u0443\u0441\u0442\u044B\u043C\u0438."
     });
-    const grid = stats.createDiv({ cls: "ga-grid" });
+    const grid2 = stats.createDiv({ cls: "ga-grid" });
     const hints = {
       WILL: "IQ",
       PER: "IQ",
@@ -2235,7 +3418,7 @@ async function editSheet(plugin, file, initial = "\u041F\u0435\u0440\u0441\u043E
     const current = {};
     for (const key of attributes) {
       field2(
-        grid,
+        grid2,
         key,
         sheet.stats[key] ?? "",
         (v) => {
@@ -2249,8 +3432,8 @@ async function editSheet(plugin, file, initial = "\u041F\u0435\u0440\u0441\u043E
         hints[key] ?? "10"
       );
     }
-    current.HP = field2(grid, "\u0422\u0435\u043A\u0443\u0449\u0438\u0435 HP", sheet.hp, (v) => sheet.hp = v, "\u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C");
-    current.FP = field2(grid, "\u0422\u0435\u043A\u0443\u0449\u0438\u0435 FP", sheet.fp, (v) => sheet.fp = v, "\u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C");
+    current.HP = field2(grid2, "\u0422\u0435\u043A\u0443\u0449\u0438\u0435 HP", sheet.hp, (v) => sheet.hp = v, "\u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C");
+    current.FP = field2(grid2, "\u0422\u0435\u043A\u0443\u0449\u0438\u0435 FP", sheet.fp, (v) => sheet.fp = v, "\u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C");
     const summary = dialog.form.createDiv({ cls: "ga-summary" });
     const warnings = dialog.form.createDiv({ cls: "ga-warnings" });
     const preview = () => {
@@ -2317,18 +3500,18 @@ async function editSheet(plugin, file, initial = "\u041F\u0435\u0440\u0441\u043E
           const cleaned = previous ? updated.replace("![[" + previous + "|200]]" + newline, "") : updated;
           return cleaned.replace(/^gurps-portrait:[^\n]*\n/m, "").replace(/^---\r?\n/, (start) => start + prop).replace(/^# [^\n]*\n(?:\r?\n)?/m, (title) => title + embed);
         });
-        new import_obsidian4.Notice("\u041B\u0438\u0441\u0442 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D");
+        new import_obsidian7.Notice("\u041B\u0438\u0441\u0442 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D");
       } else {
-        const path = await plugin.sheetPath(sheet.name, location?.value);
+        const path2 = await plugin.sheetPath(sheet.name, location?.value);
         const saved = await vault.create(
-          path + ".md",
+          path2 + ".md",
           sheetText(sheet.name, crypto.randomUUID(), newBody(sheet), "", portrait.value)
         );
         await plugin.openNote(saved.path, "tab");
       }
     });
   } catch (e) {
-    new import_obsidian4.Notice(String(e));
+    new import_obsidian7.Notice(String(e));
   }
 }
 function sheetPicker(plugin) {
@@ -2360,11 +3543,11 @@ function sheetPicker(plugin) {
 }
 
 // src/board.ts
-var import_obsidian5 = require("obsidian");
+var import_obsidian8 = require("obsidian");
 var BOARD = "gurps-gm-board";
-async function templateFor(plugin, path) {
-  if (!path) return;
-  const file = plugin.app.vault.getFileByPath(path);
+async function templateFor(plugin, path2) {
+  if (!path2) return;
+  const file = plugin.app.vault.getFileByPath(path2);
   if (!file) return;
   const text = await plugin.app.vault.read(file);
   if (!plugin.sheetId(file) && !/^gurps-id:/m.test(text) && !/^```gurps\s*$/m.test(text)) return;
@@ -2398,15 +3581,15 @@ function instanceDialog(plugin, actor) {
   const status = dialog.input("\u0421\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u0435", state.status, "\u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440, \u043E\u0433\u043B\u0443\u0448\u0451\u043D");
   const notes = dialog.form.createEl("textarea", { placeholder: "\u0417\u0430\u043C\u0435\u0442\u043A\u0438 \u043E\u0431 \u044D\u0442\u043E\u043C \u044D\u043A\u0437\u0435\u043C\u043F\u043B\u044F\u0440\u0435" });
   notes.value = state.notes;
-  const checks = dialog.form.createDiv({ cls: "ga-checks" });
+  const checks2 = dialog.form.createDiv({ cls: "ga-checks" });
   if (state.warnings?.length) dialog.form.createDiv({ cls: "ga-warnings", text: state.warnings.join("\n") });
   for (const key of attributes) {
     if (["HP", "FP", "\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C", "\u0425\u043E\u0434", "DR"].includes(key)) continue;
-    button(checks, key + " \xB7 " + state.stats[key], "dices", () => plugin.dice(key, state.stats[key]));
+    button(checks2, key + " \xB7 " + state.stats[key], "dices", () => plugin.dice(key, state.stats[key]));
   }
   for (const row of state.rolls) {
-    button(checks, row.name + " \xB7 " + row.value, "dices", () => plugin.dice(row.name, +row.value));
-    if (row.damage) button(checks, "\u0423\u0440\u043E\u043D " + row.damage, "swords", () => plugin.damage(row.damage));
+    button(checks2, row.name + " \xB7 " + row.value, "dices", () => plugin.dice(row.name, +row.value));
+    if (row.damage) button(checks2, "\u0423\u0440\u043E\u043D " + row.damage, "swords", () => plugin.damage(row.damage));
   }
   dialog.help("\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C " + state.stats.\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C + " \xB7 \u0425\u043E\u0434 " + state.stats.\u0425\u043E\u0434 + " \xB7 DR " + state.stats.DR);
   dialog.submit("\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C", () => {
@@ -2420,7 +3603,7 @@ function instanceDialog(plugin, actor) {
     plugin.refresh();
   });
 }
-var Board = class extends import_obsidian5.ItemView {
+var Board = class extends import_obsidian8.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
@@ -2489,36 +3672,37 @@ var Board = class extends import_obsidian5.ItemView {
   roster(map) {
     const plugin = this.plugin;
     const root = this.contentEl;
-    const turns = plugin.data.turns ??= {};
-    const turn = turns[map.id] ??= { actor: "", round: 1 };
-    const actors = [...map.actors].sort(
-      (a, b) => (b.instance?.initiative ?? 0) - (a.instance?.initiative ?? 0) || (b.instance?.stats.DX ?? 0) - (a.instance?.stats.DX ?? 0)
-    );
+    const turn = turnOf(plugin.data, map);
+    const actors = order(map);
     const current = actors.findIndex((a) => a.id === turn.actor);
     const bar = root.createDiv({ cls: "ga-tabs" });
     bar.createEl("strong", { text: "\u0420\u0430\u0443\u043D\u0434 " + turn.round });
     button(bar, current < 0 ? "\u041D\u0430\u0447\u0430\u0442\u044C" : "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u0445\u043E\u0434", "step-forward", () => {
-      if (current === actors.length - 1) turn.round++;
-      turn.actor = actors[(current + 1) % actors.length].id;
-      plugin.save();
+      advance(plugin.data, map);
+      plugin.refresh();
     });
     button(
       bar,
       "\u0421\u0431\u0440\u043E\u0441\u0438\u0442\u044C \u0445\u043E\u0434\u044B",
       "rotate-ccw",
       () => {
-        turn.actor = "";
-        turn.round = 1;
-        plugin.save();
+        resetTurns(plugin.data, map);
+        plugin.refresh();
       },
       true
     );
+    button(bar, "\u041F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0435", "crosshair", () => strikeDialog(plugin, map));
+    button(bar, "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u0432\u0441\u0435\u0445", "dices", () => groupDialog(plugin, map, actors));
+    button(bar, "\u041F\u043E\u043F\u0440\u0430\u0432\u043A\u0438", "sliders-horizontal", () => modifierDialog(plugin, map));
+    if (map.battle?.last) button(bar, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0443\u0434\u0430\u0440", "undo-2", () => undo(plugin, map));
     for (const actor of actors) {
       const row = root.createDiv({ cls: "ga-combat ga-" + actor.kind });
       if (actor.id === turn.actor) row.addClass("ga-active");
       const state = actor.instance;
       const head = row.createDiv({ cls: "ga-tabs" });
       button(head, actor.name, "user", () => instanceDialog(plugin, actor));
+      button(head, "\u041C\u0430\u043D\u0451\u0432\u0440 \u0438 \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F", "activity", () => stances(plugin, map, actor), true);
+      if (labels(actor)) row.createDiv({ text: labels(actor) });
       if (actor.file)
         button(head, "\u041B\u0438\u0441\u0442", "book-open", () => void plugin.openNote(plugin.resolve(actor)?.path ?? ""), true);
       if (!state) {
@@ -2526,7 +3710,6 @@ var Board = class extends import_obsidian5.ItemView {
         continue;
       }
       head.createSpan({ text: "\u0418\u041D " + state.initiative + " \xB7 DR " + state.stats.DR, cls: "ga-hint" });
-      if (state.status) row.createDiv({ text: state.status });
       const counters = row.createDiv({ cls: "ga-tabs" });
       for (const key of ["hp", "fp"]) {
         const max = state.stats[key.toUpperCase()];
@@ -2626,10 +3809,15 @@ var kinds2 = [
 var icons = { player: "user", npc: "contact", enemy: "skull" };
 var uid = () => crypto.randomUUID();
 var distance = (km) => km < 1 ? +(km * 1e3).toFixed(2) + " \u043C" : +km.toFixed(2) + " \u043A\u043C";
-var Atlas = class extends import_obsidian6.ItemView {
+var Atlas = class extends import_obsidian9.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
+    this.tactics = new Tactics(
+      plugin,
+      () => this.draw(),
+      (a) => this.focusActor(a)
+    );
   }
   plugin;
   get data() {
@@ -2658,6 +3846,11 @@ var Atlas = class extends import_obsidian6.ItemView {
   top = 0;
   markers = /* @__PURE__ */ new Map();
   observer;
+  panel;
+  panelKey = "";
+  tactics;
+  battle = false;
+  undoMove;
   getViewType() {
     return VIEW;
   }
@@ -2674,15 +3867,15 @@ var Atlas = class extends import_obsidian6.ItemView {
     this.observer?.disconnect();
   }
   visit(id, push = true) {
-    if (!this.data.maps.some((m) => m.id === id)) return void new import_obsidian6.Notice("\u041A\u0430\u0440\u0442\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430");
+    if (!this.data.maps.some((m) => m.id === id)) return void new import_obsidian9.Notice("\u041A\u0430\u0440\u0442\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430");
     if (push && this.map && this.map.id !== id) this.back.push(this.map.id);
     this.data.current = id;
     this.selected.clear();
     this.plugin.save();
     this.render();
   }
-  url(path) {
-    const file = this.app.vault.getFileByPath(path);
+  url(path2) {
+    const file = this.app.vault.getFileByPath(path2);
     return file ? this.app.vault.getResourcePath(file) : "";
   }
   notes() {
@@ -2736,27 +3929,28 @@ var Atlas = class extends import_obsidian6.ItemView {
       });
     dialog.submit(existing ? "\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C" : "\u0421\u043E\u0437\u0434\u0430\u0442\u044C", async () => {
       const widthKm = asNumber(size, 1e-6, 1e7, false);
-      let path = image.value;
+      let path2 = image.value;
       const file = upload.files?.[0];
       if (file) {
         if (!imageType.test(file.name)) throw Error("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u043A\u0430\u0440\u0442\u044B");
         const vault = this.app.vault;
         if (!vault.getAbstractFileByPath("\u041A\u0430\u0440\u0442\u044B")) await vault.createFolder("\u041A\u0430\u0440\u0442\u044B");
-        path = "\u041A\u0430\u0440\u0442\u044B/" + file.name;
-        if (vault.getAbstractFileByPath(path)) path = "\u041A\u0430\u0440\u0442\u044B/" + uid().slice(0, 8) + "-" + file.name;
-        await vault.createBinary(path, await file.arrayBuffer());
+        path2 = "\u041A\u0430\u0440\u0442\u044B/" + file.name;
+        if (vault.getAbstractFileByPath(path2)) path2 = "\u041A\u0430\u0440\u0442\u044B/" + uid().slice(0, 8) + "-" + file.name;
+        await vault.createBinary(path2, await file.arrayBuffer());
       }
-      if (!path) throw Error("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u043A\u0430\u0440\u0442\u044B");
-      const title = name.value.trim() || path.split("/").pop().replace(/\.[^.]+$/, "");
+      if (!path2) throw Error("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u043A\u0430\u0440\u0442\u044B");
+      const title = name.value.trim() || path2.split("/").pop().replace(/\.[^.]+$/, "");
       if (existing) {
-        Object.assign(existing, { image: path, name: title, widthKm });
+        if (existing.image !== path2 && existing.sight) existing.sight.mask = [];
+        Object.assign(existing, { image: path2, name: title, widthKm });
         this.changed();
         return;
       }
       const map = {
         id: uid(),
         name: title,
-        image: path,
+        image: path2,
         widthKm,
         building: floorOf?.building ?? uid(),
         actors: [],
@@ -2776,12 +3970,29 @@ var Atlas = class extends import_obsidian6.ItemView {
     this.observer?.disconnect();
     this.aspect = 0;
     this.markers.clear();
+    this.panel = void 0;
+    this.panelKey = "";
+    this.undoMove = void 0;
     const root = this.contentEl;
     root.empty();
     root.addClass("ga-root");
     const map = this.map;
     for (const id of this.selected) if (!map?.actors.some((a) => a.id === id)) this.selected.delete(id);
+    root.toggleClass("ga-battle", !!map && this.battle);
     const bar = root.createDiv({ cls: "ga-bar" });
+    if (map) {
+      const toggle2 = button(bar, this.battle ? "\u041A\u0430\u0440\u0442\u0430" : "\u0411\u043E\u0439", this.battle ? "map" : "swords", () => {
+        this.battle = !this.battle;
+        if (this.battle) {
+          const sight = map.sight ??= {};
+          sight.grid ??= true;
+          this.plugin.save();
+        }
+        this.render();
+      });
+      toggle2.addClass("ga-switch-mode");
+      toggle2.setAttribute("aria-pressed", String(this.battle));
+    }
     if (map) {
       const goBack = button(bar, "\u041D\u0430\u0437\u0430\u0434", "arrow-left", () => this.visit(this.back.pop(), false), true);
       goBack.disabled = !this.back.length;
@@ -2792,34 +4003,36 @@ var Atlas = class extends import_obsidian6.ItemView {
       );
       maps.title = "\u0412\u0441\u0435 \u043A\u0430\u0440\u0442\u044B";
       maps.onchange = () => this.visit(maps.value);
-      button(bar, "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043A\u0430\u0440\u0442\u0443", "plus", () => this.editMap(), true);
+      if (!this.battle) button(bar, "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043A\u0430\u0440\u0442\u0443", "plus", () => this.editMap(), true);
       button(bar, "\u041D\u0430\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u043A\u0430\u0440\u0442\u0443", "settings-2", () => this.editMap(map), true);
-      button(bar, "\u042D\u0442\u0430\u0436", "layers", () => this.editMap(void 0, map));
+      if (!this.battle) button(bar, "\u042D\u0442\u0430\u0436", "layers", () => this.editMap(void 0, map));
     }
-    button(bar, "\u0414\u043E\u0441\u043A\u0430 \u043C\u0430\u0441\u0442\u0435\u0440\u0430", "panels-top-left", () => void this.plugin.board());
-    const sheets = button(bar, "\u041B\u0438\u0441\u0442\u044B", "book-user", () => {
-      const menu = new import_obsidian6.Menu();
-      menu.addItem(
-        (i) => i.setTitle("\u0420\u0435\u0434\u0430\u043A\u0442\u043E\u0440 \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0435\u0439").setIcon("pencil").onClick(() => sheetPicker(this.plugin))
-      );
-      menu.addItem(
-        (i) => i.setTitle("\u0418\u043C\u043F\u043E\u0440\u0442 \u0438\u0437 GMentor").setIcon("download").onClick(() => this.plugin.character(true))
-      );
-      menu.addItem(
-        (i) => i.setTitle("\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043B\u0438\u0441\u0442").setIcon("plus").onClick(() => this.plugin.character(false))
-      );
-      menu.addSeparator();
-      for (const f of this.app.vault.getMarkdownFiles().filter((f2) => this.plugin.sheetId(f2)).sort((a, b) => a.path.localeCompare(b.path, "ru")))
+    button(bar, "\u0414\u043E\u0441\u043A\u0430 \u043C\u0430\u0441\u0442\u0435\u0440\u0430", "panels-top-left", () => void this.plugin.board(), this.battle);
+    if (!this.battle) {
+      const sheets = button(bar, "\u041B\u0438\u0441\u0442\u044B", "book-user", () => {
+        const menu = new import_obsidian9.Menu();
         menu.addItem(
-          (i) => i.setTitle(f.path.replace(/^Персонажи\//, "").slice(0, -3)).setIcon("user").onClick(() => void this.plugin.openNote(f.path))
+          (i) => i.setTitle("\u0420\u0435\u0434\u0430\u043A\u0442\u043E\u0440 \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0435\u0439").setIcon("pencil").onClick(() => sheetPicker(this.plugin))
         );
-      const rect = sheets.getBoundingClientRect();
-      menu.showAtPosition({ x: rect.left, y: rect.bottom });
-    });
+        menu.addItem(
+          (i) => i.setTitle("\u0418\u043C\u043F\u043E\u0440\u0442 \u0438\u0437 GMentor").setIcon("download").onClick(() => this.plugin.character(true))
+        );
+        menu.addItem(
+          (i) => i.setTitle("\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043B\u0438\u0441\u0442").setIcon("plus").onClick(() => this.plugin.character(false))
+        );
+        menu.addSeparator();
+        for (const f of this.app.vault.getMarkdownFiles().filter((f2) => this.plugin.sheetId(f2)).sort((a, b) => a.path.localeCompare(b.path, "ru")))
+          menu.addItem(
+            (i) => i.setTitle(f.path.replace(/^Персонажи\//, "").slice(0, -3)).setIcon("user").onClick(() => void this.plugin.openNote(f.path))
+          );
+        const rect = sheets.getBoundingClientRect();
+        menu.showAtPosition({ x: rect.left, y: rect.bottom });
+      });
+    }
     button(bar, "\u041A\u0443\u0431\u0438\u043A\u0438", "dices", () => this.plugin.dice()).addClass("mod-cta");
     if (!map) {
       const intro = root.createDiv({ cls: "ga-intro" });
-      (0, import_obsidian6.setIcon)(intro.createDiv(), "map");
+      (0, import_obsidian9.setIcon)(intro.createDiv(), "map");
       intro.createEl("h2", { text: "\u0410\u0442\u043B\u0430\u0441 \u043A\u0430\u043C\u043F\u0430\u043D\u0438\u0438" });
       intro.createEl("p", {
         text: "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u043C\u0438\u0440\u0430, \u0433\u043E\u0440\u043E\u0434\u0430 \u0438\u043B\u0438 \u0437\u0434\u0430\u043D\u0438\u044F \u0438 \u0437\u0430\u0434\u0430\u0439\u0442\u0435 \u0435\u0433\u043E \u0448\u0438\u0440\u0438\u043D\u0443. \u041A\u0430\u0440\u0442\u044B \u043C\u043E\u0436\u043D\u043E \u0441\u0432\u044F\u0437\u0430\u0442\u044C \u043F\u0435\u0440\u0435\u0445\u043E\u0434\u0430\u043C\u0438."
@@ -2827,15 +4040,28 @@ var Atlas = class extends import_obsidian6.ItemView {
       button(intro, "\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043A\u0430\u0440\u0442\u0443", "plus", () => this.editMap()).addClass("mod-cta");
       return;
     }
-    const stage = this.stage = root.createDiv({ cls: "ga-stage" });
+    const body = root.createDiv({ cls: "ga-map-body" });
+    const stage = this.stage = body.createDiv({ cls: "ga-stage" });
+    if (this.battle) {
+      this.panel = body.createDiv({ cls: "ga-battle-panel" });
+      this.battlePanel(map);
+      button(
+        bar,
+        "\u041F\u043E\u043F\u0440\u0430\u0432\u043A\u0438 \xB7 " + sum(adjustments(map)),
+        "sliders-horizontal",
+        () => modifierDialog(this.plugin, map)
+      );
+    }
     this.layer = stage.createDiv({ cls: "ga-layer" });
     const image = this.layer.createEl("img");
     image.draggable = false;
     this.shade = this.layer.createDiv({ cls: "ga-night" });
+    this.tactics.mount(stage, bar, map, this.battle);
     const tools = stage.createDiv({ cls: "ga-tools" });
     button(tools, "\u041F\u0440\u0438\u0431\u043B\u0438\u0437\u0438\u0442\u044C", "plus", () => this.zoom(1.5), true);
     button(tools, "\u041E\u0442\u0434\u0430\u043B\u0438\u0442\u044C", "minus", () => this.zoom(1 / 1.5), true);
     button(tools, "\u0412\u0441\u044F \u043A\u0430\u0440\u0442\u0430", "maximize", () => this.reset(), true);
+    this.undoMove = button(tools, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u043F\u0435\u0440\u0435\u0442\u0430\u0441\u043A\u0438\u0432\u0430\u043D\u0438\u0435", "undo-2", () => this.tactics.undo(), true);
     const floors = this.data.maps.filter((m) => m.building === map.building);
     if (floors.length > 1) {
       const list = stage.createDiv({ cls: "ga-floors" });
@@ -2845,7 +4071,8 @@ var Atlas = class extends import_obsidian6.ItemView {
       }
     }
     this.status = root.createDiv({ cls: "ga-status" });
-    this.timeline(root);
+    if (this.battle) roundBar(this.plugin, map, root, (a) => this.focusActor(a));
+    else this.timeline(root);
     const loading = stage.createDiv({ cls: "ga-loading", text: "\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u043A\u0430\u0440\u0442\u044B\u2026" });
     image.onload = () => {
       if (stage !== this.stage || !stage.isConnected) return;
@@ -2860,21 +4087,122 @@ var Atlas = class extends import_obsidian6.ItemView {
     image.onerror = () => loading.setText("\u0418\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E. \u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0444\u0430\u0439\u043B \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445 \u043A\u0430\u0440\u0442\u044B.");
     image.src = this.url(map.image);
   }
+  battlePanel(map) {
+    const panel = this.panel;
+    if (!panel) return;
+    const turn = turnOf(this.data, map);
+    const key = JSON.stringify([turn.actor, ...this.selected]);
+    if (key === this.panelKey) return;
+    this.panelKey = key;
+    const scroll = panel.querySelector(".ga-fighters")?.scrollTop ?? 0;
+    panel.empty();
+    const actors = order(map);
+    const current = actors.find((a) => a.id === turn.actor);
+    const selected = actors.filter((a) => this.selected.has(a.id));
+    const focus = selected[0] ?? current ?? actors[0];
+    const group = selected.length ? selected : actors;
+    const header = panel.createDiv({ cls: "ga-fight-heading" });
+    header.createEl("strong", { text: "\u0418\u043D\u0438\u0446\u0438\u0430\u0442\u0438\u0432\u0430" });
+    header.createSpan({ text: String(actors.length) });
+    if (!focus) {
+      panel.createDiv({ cls: "ga-empty", text: "\u0414\u043E\u0431\u0430\u0432\u044C\u0442\u0435 \u0436\u0435\u0442\u043E\u043D\u044B \u0447\u0435\u0440\u0435\u0437 \u043F\u0440\u0430\u0432\u0443\u044E \u043A\u043D\u043E\u043F\u043A\u0443 \u043C\u044B\u0448\u0438." });
+      return;
+    }
+    const list = panel.createDiv({ cls: "ga-fighters" });
+    for (const a of actors) {
+      const row = list.createEl("button", { cls: "ga-fighter ga-" + a.kind });
+      row.toggleClass("is-current", a === current);
+      row.toggleClass("is-picked", selected.includes(a));
+      row.setAttribute("aria-label", a.name);
+      const stats = a.instance;
+      const top = row.createDiv();
+      top.createEl("strong", { text: a.name });
+      top.createSpan({ text: stats ? "\u0418\u041D " + stats.initiative : "\u2014" });
+      if (stats) {
+        const meters = row.createDiv({ cls: "ga-resources" });
+        for (const key2 of ["hp", "fp"]) {
+          const max = stats.stats[key2.toUpperCase()];
+          const pool = meters.createSpan({ text: key2.toUpperCase() + " " + stats[key2] + "/" + max });
+          pool.toggleClass("ga-low", stats[key2] <= max / 3);
+          pool.style.setProperty("--fill", 100 * clamp(stats[key2] / Math.max(1, max), 0, 1) + "%");
+        }
+      }
+      const effects = labels(a);
+      if (effects) row.createEl("small", { text: effects });
+      row.onclick = (e) => {
+        if (e.ctrlKey || e.shiftKey || e.metaKey) {
+          if (this.selected.has(a.id)) this.selected.delete(a.id);
+          else this.selected.add(a.id);
+          this.panelKey = "";
+          this.draw();
+        } else this.focusActor(a);
+      };
+    }
+    list.scrollTop = scroll;
+    const target = list.querySelector(selected.length ? ".is-picked" : ".is-current");
+    if (target && selected.length <= 1 && (target.offsetTop < scroll || target.offsetTop + target.offsetHeight > scroll + list.clientHeight))
+      list.scrollTop = target.offsetTop;
+    const controls = panel.createDiv({ cls: "ga-fight-controls" });
+    const title = controls.createDiv({ cls: "ga-fight-heading" });
+    title.createEl("strong", { text: focus.name });
+    button(
+      title,
+      "\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u044D\u043A\u0437\u0435\u043C\u043F\u043B\u044F\u0440\u0430",
+      "sliders-horizontal",
+      () => instanceDialog(this.plugin, focus),
+      true
+    );
+    const state = focus.instance;
+    if (state) {
+      const quick = controls.createDiv({ cls: "ga-fight-pools" });
+      for (const key2 of ["hp", "fp"]) {
+        const type = key2.toUpperCase();
+        const box = quick.createDiv({ cls: "ga-counter" });
+        const change = (by) => {
+          state[key2] = clamp(state[key2] + by, -1e6, state.stats[type]);
+          this.plugin.refresh();
+        };
+        button(box, "\u0423\u043C\u0435\u043D\u044C\u0448\u0438\u0442\u044C " + type, "minus", () => change(-1), true);
+        box.createSpan({ text: type + " " + state[key2] });
+        button(box, "\u0412\u043E\u0441\u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u044C " + type, "plus", () => change(1), true).disabled = state[key2] >= state.stats[type];
+      }
+    }
+    const actions = controls.createDiv({ cls: "ga-action-grid" });
+    button(actions, "\u041C\u0430\u043D\u0451\u0432\u0440", "activity", () => stances(this.plugin, map, focus));
+    button(actions, "\u041F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0435", "crosshair", () => strikeDialog(this.plugin, map, selected[0]));
+    button(actions, "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \xB7 " + group.length, "dices", () => groupDialog(this.plugin, map, group));
+    button(actions, "\u041E\u0442\u043C\u0435\u043D\u0438\u0442\u044C \u0443\u0434\u0430\u0440", "undo-2", () => undo(this.plugin, map)).disabled = !map.battle?.last;
+    const recent = map.battle?.log ?? [];
+    if (recent.length) {
+      const history = controls.createEl("details", { cls: "ga-fight-log" });
+      history.createEl("summary", { text: recent[0] });
+      recent.slice(1).forEach((v) => history.createDiv({ text: v }));
+    }
+  }
+  focusActor(actor) {
+    this.selected.clear();
+    this.selected.add(actor.id);
+    if (this.aspect) this.draw();
+  }
   reset() {
     this.cameras.delete(this.map.id);
     this.layout();
   }
   layout() {
-    if (!this.aspect || !this.stage.clientWidth || !this.stage.clientHeight) return;
+    if (!this.map || !this.aspect || !this.stage.clientWidth || !this.stage.clientHeight) return;
     const w = this.stage.clientWidth, h = this.stage.clientHeight;
     this.fit = Math.min(w, h * this.aspect);
     const camera = this.cameras.get(this.map.id) ?? { x: 0.5, y: 0.5, zoom: 1 };
     this.width = this.fit * camera.zoom;
     this.left = w / 2 - camera.x * this.width;
     this.top = h / 2 - camera.y * this.width / this.aspect;
+    const size = tokenDiameter(this.width / (this.map.widthKm * 1e3));
+    this.layer.style.setProperty("--piece", size + "px");
+    this.layer.toggleClass("ga-mini-tokens", size < 24);
     this.layer.style.width = this.width + "px";
     this.layer.style.height = this.width / this.aspect + "px";
-    this.layer.style.transform = `translate(${this.left}px,${this.top}px)`;
+    this.layer.style.left = this.left + "px";
+    this.layer.style.top = this.top + "px";
     this.draw();
   }
   point(x, y) {
@@ -2883,7 +4211,11 @@ var Atlas = class extends import_obsidian6.ItemView {
   zoom(factor, x = this.stage.clientWidth / 2, y = this.stage.clientHeight / 2) {
     if (!this.aspect) return;
     const anchor = this.point(x, y);
-    const zoom = clamp(this.width / this.fit * factor, 0.3, 300);
+    const zoom = clamp(
+      this.width / this.fit * factor,
+      0.3,
+      Math.max(300, Math.min(25e3, 16e6 / this.fit))
+    );
     const width = this.fit * zoom;
     this.cameras.set(this.map.id, {
       x: clamp(anchor.x + (this.stage.clientWidth / 2 - x) / width, 0, 1),
@@ -2898,7 +4230,7 @@ var Atlas = class extends import_obsidian6.ItemView {
       const rect = stage.getBoundingClientRect();
       return { x: e.clientX - rect.left, y: e.clientY - rect.top };
     };
-    const onControl = (e) => e.target.closest("button,.ga-tools,.ga-floors");
+    const onControl = (e) => e.target.closest("button,.ga-tools,.ga-floors,.ga-guide,.ga-instruments");
     stage.onwheel = (e) => {
       e.preventDefault();
       const p = coords(e);
@@ -2954,7 +4286,7 @@ var Atlas = class extends import_obsidian6.ItemView {
       if (onControl(e)) return;
       const p = coords(e), target = this.point(p.x, p.y);
       if (target.x < 0 || target.y < 0 || target.x > 1 || target.y > 1) return;
-      const menu = new import_obsidian6.Menu();
+      const menu = new import_obsidian9.Menu();
       const group = map.actors.filter((a) => this.selected.has(a.id));
       if (group.length) {
         menu.addItem(
@@ -2994,6 +4326,14 @@ var Atlas = class extends import_obsidian6.ItemView {
       [["", "\u0418\u0437 \u043B\u0438\u0441\u0442\u0430 \u0438\u043B\u0438 \u0437\u043D\u0430\u0447\u043E\u043A \u0442\u0438\u043F\u0430"], ...imageChoices(this.app)],
       actor?.portrait
     );
+    const hidden = dialog.pick(
+      "\u0412 \u043E\u043A\u043D\u0435 \u0438\u0433\u0440\u043E\u043A\u043E\u0432",
+      [
+        ["no", "\u041F\u043E\u043A\u0430\u0437\u044B\u0432\u0430\u0442\u044C \u043D\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u0439 \u043C\u0435\u0441\u0442\u043D\u043E\u0441\u0442\u0438"],
+        ["yes", "\u0421\u043A\u0440\u044B\u0442\u044C"]
+      ],
+      actor?.secret ? "yes" : "no"
+    );
     const count = actor ? null : dialog.input("\u041A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E \u0436\u0435\u0442\u043E\u043D\u043E\u0432", "1");
     const previous = file.value;
     dialog.help(
@@ -3008,6 +4348,7 @@ var Atlas = class extends import_obsidian6.ItemView {
         kind: kind.value,
         file: file.value,
         portrait: portrait.value,
+        secret: hidden.value === "yes",
         sheetId: note ? this.plugin.sheetId(note) : ""
       };
       if (actor) {
@@ -3031,7 +4372,7 @@ var Atlas = class extends import_obsidian6.ItemView {
           created.push({
             ...fields,
             name: n === 1 ? title : title + " " + (i + 1),
-            origin: point,
+            origin: map.sight?.snap ? snap(point, map.widthKm, this.aspect) : point,
             id: uid(),
             legs: [],
             instance
@@ -3055,6 +4396,14 @@ var Atlas = class extends import_obsidian6.ItemView {
       pin?.map
     );
     const note = dialog.pick("\u0418\u043B\u0438 \u0437\u0430\u043C\u0435\u0442\u043A\u0430", [["", "\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0443"], ...this.notes()], pin?.file);
+    const share = dialog.pick(
+      "\u0412 \u043E\u043A\u043D\u0435 \u0438\u0433\u0440\u043E\u043A\u043E\u0432",
+      [
+        ["no", "\u0421\u0435\u043A\u0440\u0435\u0442\u043D\u0430\u044F \u043C\u0435\u0442\u043A\u0430"],
+        ["yes", "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u043F\u043E\u0434\u043F\u0438\u0441\u044C \u043D\u0430 \u043E\u0442\u043A\u0440\u044B\u0442\u043E\u0439 \u043C\u0435\u0441\u0442\u043D\u043E\u0441\u0442\u0438"]
+      ],
+      pin?.public ? "yes" : "no"
+    );
     note.onchange = () => {
       if (note.value) scene.value = "";
     };
@@ -3064,7 +4413,12 @@ var Atlas = class extends import_obsidian6.ItemView {
     dialog.submit("\u0421\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C", () => {
       const fallback = this.data.maps.find((m) => m.id === scene.value)?.name || this.app.vault.getFileByPath(note.value)?.basename;
       if (!fallback) throw Error("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u043A\u0430\u0440\u0442\u0443 \u0438\u043B\u0438 \u0437\u0430\u043C\u0435\u0442\u043A\u0443");
-      const fields = { name: name.value.trim() || fallback, map: scene.value, file: note.value };
+      const fields = {
+        name: name.value.trim() || fallback,
+        map: scene.value,
+        file: note.value,
+        public: share.value === "yes"
+      };
       if (pin) Object.assign(pin, fields);
       else map.pins.push({ ...fields, point, id: uid() });
       this.changed();
@@ -3073,7 +4427,7 @@ var Atlas = class extends import_obsidian6.ItemView {
   move(group, destination) {
     const now = this.data.minute;
     const route = plan(group, destination, now, this.map.widthKm, this.aspect);
-    if (!route.km) return void new import_obsidian6.Notice("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0440\u0443\u0433\u0443\u044E \u0442\u043E\u0447\u043A\u0443");
+    if (!route.km) return void new import_obsidian9.Notice("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0440\u0443\u0433\u0443\u044E \u0442\u043E\u0447\u043A\u0443");
     const dialog = new Dialog(this.app, "\u041F\u0435\u0440\u0435\u043C\u0435\u0449\u0435\u043D\u0438\u0435 \xB7 " + distance(route.km));
     dialog.help(group.map((a) => a.name).join(", "));
     const speed = dialog.input("\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C \u0432 \u043A\u043C/\u0447", "5");
@@ -3115,10 +4469,11 @@ var Atlas = class extends import_obsidian6.ItemView {
         else void this.plugin.openNote(pin.file);
       });
       el.addClass("ga-pin");
+      el.title = pin.name + (pin.public ? " \xB7 \u0432\u0438\u0434\u043D\u0430 \u0438\u0433\u0440\u043E\u043A\u0430\u043C" : " \xB7 \u0442\u043E\u043B\u044C\u043A\u043E \u043C\u0430\u0441\u0442\u0435\u0440");
       this.place(el, pin.point);
       el.oncontextmenu = (e) => {
         e.preventDefault();
-        const menu = new import_obsidian6.Menu();
+        const menu = new import_obsidian9.Menu();
         menu.addItem((i) => i.setTitle("\u0418\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u043C\u0435\u0442\u043A\u0443").onClick(() => this.pin(map, pin.point, pin)));
         menu.addItem(
           (i) => i.setTitle("\u0423\u0434\u0430\u043B\u0438\u0442\u044C \u043C\u0435\u0442\u043A\u0443").onClick(() => {
@@ -3138,7 +4493,14 @@ var Atlas = class extends import_obsidian6.ItemView {
       const auto = note && this.app.metadataCache.getFileCache(note)?.frontmatter?.["gurps-portrait"];
       const src = this.url(actor.portrait || (typeof auto === "string" ? auto : ""));
       if (src) marker.createEl("img", { attr: { src } });
-      else (0, import_obsidian6.setIcon)(marker.createSpan({ cls: "ga-symbol" }), icons[actor.kind]);
+      else (0, import_obsidian9.setIcon)(marker.createSpan({ cls: "ga-symbol" }), icons[actor.kind]);
+      marker.toggleClass("ga-concealed", !!actor.secret);
+      if (this.battle) {
+        const caption = labels(actor);
+        if (caption) marker.createSpan({ cls: "ga-condition", text: caption });
+        marker.toggleClass("ga-current-token", turnOf(this.data, map).actor === actor.id);
+      }
+      this.tactics.draggable(marker, actor, this.selected);
       const state = actor.instance;
       const name = marker.createSpan({ cls: "ga-name", text: actor.name });
       if (state)
@@ -3159,7 +4521,26 @@ var Atlas = class extends import_obsidian6.ItemView {
       else if (actor.file) marker.ondblclick = open;
       marker.oncontextmenu = (e) => {
         e.preventDefault();
-        const menu = new import_obsidian6.Menu();
+        const menu = new import_obsidian9.Menu();
+        menu.addItem(
+          (i) => i.setTitle("\u041C\u0430\u043D\u0451\u0432\u0440 \u0438 \u0441\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u044F").setIcon("activity").onClick(() => stances(this.plugin, map, actor))
+        );
+        if (actor.instance) {
+          menu.addItem(
+            (i) => i.setTitle("\u0420\u0430\u0441\u0441\u0447\u0438\u0442\u0430\u0442\u044C \u043F\u043E\u043F\u0430\u0434\u0430\u043D\u0438\u0435").setIcon("crosshair").onClick(() => strikeDialog(this.plugin, map, actor))
+          );
+          const group = this.selected.has(actor.id) ? map.actors.filter((a) => this.selected.has(a.id)) : [actor];
+          menu.addItem(
+            (i) => i.setTitle("\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \xB7 " + group.length).setIcon("dices").onClick(() => groupDialog(this.plugin, map, group))
+          );
+        }
+        menu.addItem(
+          (i) => i.setTitle(actor.secret ? "\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0438\u0433\u0440\u043E\u043A\u0430\u043C" : "\u0421\u043A\u0440\u044B\u0442\u044C \u043E\u0442 \u0438\u0433\u0440\u043E\u043A\u043E\u0432").setIcon(actor.secret ? "eye" : "eye-off").onClick(() => {
+            actor.secret = !actor.secret;
+            this.changed();
+          })
+        );
+        menu.addSeparator();
         menu.addItem(
           (i) => i.setTitle("\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u044D\u043A\u0437\u0435\u043C\u043F\u043B\u044F\u0440\u0430").setIcon("heart").onClick(() => instanceDialog(this.plugin, actor))
         );
@@ -3196,20 +4577,30 @@ var Atlas = class extends import_obsidian6.ItemView {
     this.draw();
   }
   draw() {
+    const scene = this.map;
+    if (!this.aspect || !scene) return;
     this.shade.style.opacity = String(darkness(this.data.minute));
-    this.time.setText(stamp(this.data));
+    if (!this.battle) this.time.setText(stamp(this.data));
+    if (this.undoMove) this.undoMove.disabled = !this.tactics.canUndo;
+    this.tactics.draw(
+      { left: this.left, top: this.top, width: this.width, height: this.width / this.aspect },
+      this.cameras.get(scene.id) ?? { x: 0.5, y: 0.5, zoom: 1 }
+    );
+    if (this.battle) this.battlePanel(scene);
     const info = [];
     this.layer.querySelectorAll(".ga-route").forEach((el) => el.remove());
     for (const [actor, marker] of this.markers) {
-      const p = position(actor, this.data.minute);
+      const p = this.tactics.preview(actor) ?? position(actor, this.data.minute);
       this.place(marker, p);
       const selected = this.selected.has(actor.id);
       marker.toggleClass("is-chosen", selected);
       const end = actor.legs.at(-1)?.end;
       const summary = end && end > this.data.minute ? " \u2192 " + stamp(this.data, arrival(end)) : "";
-      marker.title = actor.name + summary;
+      marker.title = actor.name + summary + (actor.secret ? " \xB7 \u0441\u043A\u0440\u044B\u0442 \u043E\u0442 \u0438\u0433\u0440\u043E\u043A\u043E\u0432" : "");
       if (selected) info.push(marker.title);
+      if (this.battle) continue;
       for (const leg of actor.legs) {
+        if (leg.end === leg.start) continue;
         if (leg.end <= this.data.minute && !selected) continue;
         const start = selected || leg.start >= this.data.minute ? leg.from : p;
         const dx = (leg.to.x - start.x) * this.width;
@@ -3222,14 +4613,14 @@ var Atlas = class extends import_obsidian6.ItemView {
       }
     }
     this.status.setText(
-      info.length ? info.join(" \xB7 ") + "   |   \u041F\u041A\u041C \u043F\u043E \u043A\u0430\u0440\u0442\u0435 \u2014 \u043F\u0435\u0440\u0435\u043C\u0435\u0449\u0435\u043D\u0438\u0435" : "\u041F\u041A\u041C \u2014 \u0436\u0435\u0442\u043E\u043D \u0438\u043B\u0438 \u043F\u0435\u0440\u0435\u0445\u043E\u0434   \xB7   Ctrl + \u043A\u043B\u0438\u043A / Shift + \u0440\u0430\u043C\u043A\u0430 \u2014 \u0433\u0440\u0443\u043F\u043F\u0430   \xB7   \u0414\u0432\u043E\u0439\u043D\u043E\u0439 \u043A\u043B\u0438\u043A \u2014 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0438\u043B\u0438 \u043B\u0438\u0441\u0442"
+      this.battle ? (info.length ? info.join(" \xB7 ") + "   |   " : "") + "\u0422\u044F\u043D\u0438\u0442\u0435 \u0436\u0435\u0442\u043E\u043D \u0434\u043B\u044F \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u044F \xB7 Ctrl \u2014 \u0433\u0440\u0443\u043F\u043F\u0430 \xB7 Alt \u2014 \u0431\u0435\u0437 \u043F\u0440\u0438\u0432\u044F\u0437\u043A\u0438" : info.length ? info.join(" \xB7 ") + "   |   \u041F\u041A\u041C \u043F\u043E \u043A\u0430\u0440\u0442\u0435 \u2014 \u043F\u0435\u0440\u0435\u043C\u0435\u0449\u0435\u043D\u0438\u0435" : "\u041F\u041A\u041C \u2014 \u0436\u0435\u0442\u043E\u043D \u0438\u043B\u0438 \u043F\u0435\u0440\u0435\u0445\u043E\u0434   \xB7   Ctrl + \u043A\u043B\u0438\u043A / Shift + \u0440\u0430\u043C\u043A\u0430 \u2014 \u0433\u0440\u0443\u043F\u043F\u0430   \xB7   \u0414\u0432\u043E\u0439\u043D\u043E\u0439 \u043A\u043B\u0438\u043A \u2014 \u043F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u0438\u043B\u0438 \u043B\u0438\u0441\u0442"
     );
   }
   jump(minute) {
     this.data.minute = Math.max(0, minute);
     if (minute < this.start || minute > this.start + this.span)
       this.start = Math.max(0, Math.floor(this.data.minute / this.span) * this.span);
-    this.range();
+    if (!this.battle) this.range();
     this.draw();
     this.plugin.save();
   }
@@ -3315,7 +4706,7 @@ var Atlas = class extends import_obsidian6.ItemView {
 };
 
 // src/sidebar.ts
-var import_obsidian7 = require("obsidian");
+var import_obsidian10 = require("obsidian");
 var SIDE = "gurps-navigation";
 function emptySheet(name) {
   return sheetText(name, crypto.randomUUID(), newBody(blank(name)));
@@ -3326,8 +4717,8 @@ function newCharacter(plugin, folder) {
   d.help("\u041F\u0430\u043F\u043A\u0430 \xB7 " + (folder?.path ?? "\u041F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0438"));
   d.submit("\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043B\u0438\u0441\u0442", async () => {
     const name = input.value.trim() || "\u041D\u043E\u0432\u044B\u0439 \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u0436";
-    const path = await plugin.sheetPath(name, folder?.path);
-    const file = await plugin.app.vault.create(path + ".md", emptySheet(name));
+    const path2 = await plugin.sheetPath(name, folder?.path);
+    const file = await plugin.app.vault.create(path2 + ".md", emptySheet(name));
     await plugin.openNote(file.path, "tab");
   });
 }
@@ -3339,7 +4730,7 @@ async function convert(plugin, file) {
     });
     await plugin.openNote(file.path, "tab");
   } catch (e) {
-    new import_obsidian7.Notice(e instanceof Error ? e.message : String(e));
+    new import_obsidian10.Notice(e instanceof Error ? e.message : String(e));
   }
 }
 function registerNavigation(plugin) {
@@ -3365,11 +4756,11 @@ function registerNavigation(plugin) {
   ws.onLayoutReady(() => void show(false));
   plugin.registerEvent(
     ws.on("file-menu", (menu, target) => {
-      const folder = target instanceof import_obsidian7.TFolder ? target : target.parent;
+      const folder = target instanceof import_obsidian10.TFolder ? target : target.parent;
       menu.addItem(
         (i) => i.setTitle("\u0421\u043E\u0437\u0434\u0430\u0442\u044C \u043F\u0443\u0441\u0442\u043E\u0439 \u043B\u0438\u0441\u0442 GURPS").setIcon("user-plus").setSection("action").onClick(() => newCharacter(plugin, folder ?? void 0))
       );
-      if (!(target instanceof import_obsidian7.TFile) || target.extension !== "md") return;
+      if (!(target instanceof import_obsidian10.TFile) || target.extension !== "md") return;
       if (plugin.sheetId(target))
         menu.addItem(
           (i) => i.setTitle("\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u043F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0430").setIcon("user-pen").onClick(() => void editSheet(plugin, target))
@@ -3390,7 +4781,7 @@ function registerNavigation(plugin) {
     })
   );
 }
-var Sidebar = class extends import_obsidian7.ItemView {
+var Sidebar = class extends import_obsidian10.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
@@ -3442,7 +4833,7 @@ var Sidebar = class extends import_obsidian7.ItemView {
     );
     this.registerEvent(
       this.app.vault.on("create", (f) => {
-        if (f instanceof import_obsidian7.TFolder) this.update();
+        if (f instanceof import_obsidian10.TFolder) this.update();
       })
     );
     this.registerEvent(this.app.vault.on("delete", () => this.update()));
@@ -3461,21 +4852,21 @@ var Sidebar = class extends import_obsidian7.ItemView {
       const value = name.value.trim();
       if (!value || /[\\/:*?"<>|\[\]#^\u0000-\u001f]/.test(value) || value.startsWith(".") || value.endsWith("."))
         throw Error("\u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u043F\u0430\u043F\u043A\u0438");
-      const path = parent + "/" + value;
-      if (this.app.vault.getAbstractFileByPath(path)) throw Error("\u041F\u0430\u043F\u043A\u0430 \u0443\u0436\u0435 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u0435\u0442");
+      const path2 = parent + "/" + value;
+      if (this.app.vault.getAbstractFileByPath(path2)) throw Error("\u041F\u0430\u043F\u043A\u0430 \u0443\u0436\u0435 \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u0435\u0442");
       if (!this.app.vault.getAbstractFileByPath(parent)) await this.app.vault.createFolder(parent);
       this.closed.delete(parent);
-      await this.app.vault.createFolder(path);
+      await this.app.vault.createFolder(path2);
       this.update();
     });
   }
   async move(f, dir) {
-    const path = dir + "/" + f.name;
-    if (f.path === path) return;
-    if (this.app.vault.getAbstractFileByPath(path)) throw Error("\u0412 \u044D\u0442\u043E\u0439 \u043F\u0430\u043F\u043A\u0435 \u0443\u0436\u0435 \u0435\u0441\u0442\u044C " + f.name);
+    const path2 = dir + "/" + f.name;
+    if (f.path === path2) return;
+    if (this.app.vault.getAbstractFileByPath(path2)) throw Error("\u0412 \u044D\u0442\u043E\u0439 \u043F\u0430\u043F\u043A\u0435 \u0443\u0436\u0435 \u0435\u0441\u0442\u044C " + f.name);
     if (!this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir);
     this.closed.delete(dir);
-    await this.app.fileManager.renameFile(f, path);
+    await this.app.fileManager.renameFile(f, path2);
     this.update();
   }
   dropTarget(el, dir) {
@@ -3491,12 +4882,12 @@ var Sidebar = class extends import_obsidian7.ItemView {
       const file = this.app.vault.getFileByPath(e.dataTransfer?.getData("text/x-atlas-file") || "");
       if (!file || !this.files.has(file)) return;
       e.preventDefault();
-      void this.move(file, dir).catch((err) => new import_obsidian7.Notice(String(err)));
+      void this.move(file, dir).catch((err) => new import_obsidian10.Notice(String(err)));
     };
   }
   menu(file, event) {
     event.preventDefault();
-    const menu = new import_obsidian7.Menu();
+    const menu = new import_obsidian10.Menu();
     menu.addItem(
       (i) => i.setTitle("\u041F\u0435\u0440\u0435\u043C\u0435\u0441\u0442\u0438\u0442\u044C \u0432 \u043F\u0430\u043F\u043A\u0443").setIcon("folder-input").onClick(() => {
         const d = new Dialog(this.app, "\u041F\u0435\u0440\u0435\u043C\u0435\u0441\u0442\u0438\u0442\u044C \xB7 " + file.basename);
@@ -3587,8 +4978,8 @@ var Sidebar = class extends import_obsidian7.ItemView {
       row.toggleClass("is-active", this.app.workspace.getActiveFile() === f);
       const open = button(row, f.basename, "", () => void this.plugin.openNote(f.path, "tab"));
       open.title = f.path;
-      const path = this.app.metadataCache.getFileCache(f)?.frontmatter?.["gurps-portrait"];
-      const portrait = typeof path === "string" && this.app.vault.getFileByPath(path);
+      const path2 = this.app.metadataCache.getFileCache(f)?.frontmatter?.["gurps-portrait"];
+      const portrait = typeof path2 === "string" && this.app.vault.getFileByPath(path2);
       const avatar = open.createSpan({ cls: "ga-mini" });
       if (portrait) avatar.createEl("img", { attr: { src: this.app.vault.getResourcePath(portrait) } });
       else avatar.setText(f.basename.slice(0, 1).toUpperCase());
@@ -3607,7 +4998,7 @@ var Sidebar = class extends import_obsidian7.ItemView {
 };
 
 // src/character-view.ts
-var import_obsidian8 = require("obsidian");
+var import_obsidian11 = require("obsidian");
 
 // src/dependencies.ts
 var range = (min, max) => min === max ? String(min) : min + "\u2013" + max;
@@ -3703,7 +5094,7 @@ var statTitles = {
   DR: "\u0417\u0430\u0449\u0438\u0442\u0430"
 };
 function icon(parent, name) {
-  (0, import_obsidian8.setIcon)(parent.createSpan({ cls: "ga-symbol" }), name);
+  (0, import_obsidian11.setIcon)(parent.createSpan({ cls: "ga-symbol" }), name);
 }
 function toggle(parent, label2, on, change) {
   const box = parent.createEl("input", {
@@ -3771,7 +5162,7 @@ var CharacterView = class {
       const region = sheetRegion(updated);
       if (region && this.root.isConnected) this.render(region.body);
     } catch (e) {
-      new import_obsidian8.Notice(e instanceof Error ? e.message : String(e));
+      new import_obsidian11.Notice(e instanceof Error ? e.message : String(e));
       if (this.root.isConnected) this.render(this.source);
     } finally {
       this.busy = false;
@@ -3824,8 +5215,8 @@ var CharacterView = class {
     const head = this.root.createDiv({ cls: "ga-identity" });
     const avatar = head.createDiv({ cls: "ga-avatar" });
     const vault = this.plugin.app.vault;
-    const path = this.plugin.app.metadataCache.getFileCache(this.file)?.frontmatter?.["gurps-portrait"] ?? this.source.match(/!\[\[([^|\]]+)/)?.[1];
-    const img = typeof path === "string" && vault.getFileByPath(path);
+    const path2 = this.plugin.app.metadataCache.getFileCache(this.file)?.frontmatter?.["gurps-portrait"] ?? this.source.match(/!\[\[([^|\]]+)/)?.[1];
+    const img = typeof path2 === "string" && vault.getFileByPath(path2);
     if (img) avatar.createEl("img", { attr: { src: vault.getResourcePath(img), alt: s.name } });
     else icon(avatar, "user-round");
     const details = head.createDiv({ cls: "ga-bio" });
@@ -4064,7 +5455,7 @@ var CharacterView = class {
 };
 
 // src/main.ts
-var GurpsAtlas = class extends import_obsidian9.Plugin {
+var GurpsAtlas = class extends import_obsidian12.Plugin {
   data = { version: 1, maps: [], current: "", minute: 480 };
   writes = Promise.resolve();
   log = [];
@@ -4084,6 +5475,7 @@ var GurpsAtlas = class extends import_obsidian9.Plugin {
     this.addCommand({ id: "plan", name: "\u041F\u043B\u0430\u043D \u043A\u0430\u043C\u043F\u0430\u043D\u0438\u0438", callback: () => void showPlan(this) });
     this.addCommand({ id: "quest", name: "\u041D\u043E\u0432\u043E\u0435 \u0437\u0430\u0434\u0430\u043D\u0438\u0435", callback: () => planDialog(this, "\u0417\u0430\u0434\u0430\u043D\u0438\u0435") });
     this.addCommand({ id: "event", name: "\u041D\u043E\u0432\u043E\u0435 \u0441\u043E\u0431\u044B\u0442\u0438\u0435", callback: () => planDialog(this, "\u0421\u043E\u0431\u044B\u0442\u0438\u0435") });
+    registerAudience(this);
     registerNavigation(this);
     registerCharacterSheets(this);
     registerLibrary(this);
@@ -4110,37 +5502,37 @@ var GurpsAtlas = class extends import_obsidian9.Plugin {
       const file = this.app.vault.getFileByPath(ctx.sourcePath);
       if (file && this.sheetId(file) && /^ST\s*=/m.test(source))
         button(el, "\u0420\u0435\u0434\u0430\u043A\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u043B\u0438\u0441\u0442", "pencil", () => void editSheet(this, file));
-      const grid = el.createDiv({ cls: "ga-checks" });
+      const grid2 = el.createDiv({ cls: "ga-checks" });
       for (const line of source.trim().split("\n")) {
         if (!line.trim()) continue;
         const row = parseEntry(line);
         if (!row) {
-          grid.createDiv({ text: "\u0424\u043E\u0440\u043C\u0430\u0442 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438 \u2014 \u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 = 12" });
+          grid2.createDiv({ text: "\u0424\u043E\u0440\u043C\u0430\u0442 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438 \u2014 \u041D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 = 12" });
           continue;
         }
-        const b = button(grid, row.name, "dices", async () => {
+        const b = button(grid2, row.name, "dices", async () => {
           if (/^-?\d+$/.test(row.value)) return this.dice(row.name, +row.value);
-          if (!file) return void new import_obsidian9.Notice("\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0441 \u043B\u0438\u0441\u0442\u043E\u043C");
+          if (!file) return void new import_obsidian12.Notice("\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0441 \u043B\u0438\u0441\u0442\u043E\u043C");
           try {
             const sheet = readSheet(await this.app.vault.read(file), file.basename).sheet;
             sheet.lists.\u041D\u0430\u0432\u044B\u043A\u0438.unshift(row);
             const sample = instantiate(sheet);
             this.dice(row.name + " (\u043F\u0440\u0438\u043C\u0435\u0440)", +sample.rolls[0].value);
           } catch (e) {
-            new import_obsidian9.Notice(String(e));
+            new import_obsidian12.Notice(String(e));
           }
         });
         b.createEl("strong", { text: row.value });
-        if (row.damage) button(grid, "\u0423\u0440\u043E\u043D " + row.damage, "swords", () => this.damage(row.damage));
+        if (row.damage) button(grid2, "\u0423\u0440\u043E\u043D " + row.damage, "swords", () => this.damage(row.damage));
       }
     });
     this.registerEvent(
       this.app.vault.on("rename", (file, old) => {
         let changed = false;
-        function update(path) {
-          if (path !== old && !path.startsWith(old + "/")) return path;
+        function update(path2) {
+          if (path2 !== old && !path2.startsWith(old + "/")) return path2;
           changed = true;
-          return file.path + path.slice(old.length);
+          return file.path + path2.slice(old.length);
         }
         for (const card of this.data.cards ?? []) card.file = update(card.file);
         for (const map of this.data.maps) {
@@ -4160,13 +5552,14 @@ var GurpsAtlas = class extends import_obsidian9.Plugin {
     );
   }
   save() {
+    syncAudience(this);
     for (const leaf of this.app.workspace.getLeavesOfType(PLAN))
       if (leaf.view instanceof Planner) leaf.view.render();
     for (const leaf of this.app.workspace.getLeavesOfType(BOARD))
       if (leaf.view instanceof Board) leaf.view.render();
     const snapshot2 = structuredClone(this.data);
     this.writes = this.writes.then(() => this.saveData(snapshot2)).catch((e) => {
-      new import_obsidian9.Notice("\u041E\u0448\u0438\u0431\u043A\u0430 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u044F \u0430\u0442\u043B\u0430\u0441\u0430 \u2014 " + e);
+      new import_obsidian12.Notice("\u041E\u0448\u0438\u0431\u043A\u0430 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u044F \u0430\u0442\u043B\u0430\u0441\u0430 \u2014 " + e);
     });
   }
   async board() {
@@ -4189,9 +5582,9 @@ var GurpsAtlas = class extends import_obsidian9.Plugin {
       const result = roll(count, modifier);
       this.log.unshift(result);
       this.log.length = Math.min(20, this.log.length);
-      new import_obsidian9.Notice("\u0423\u0440\u043E\u043D \xB7 " + result);
+      new import_obsidian12.Notice("\u0423\u0440\u043E\u043D \xB7 " + result);
     } catch (e) {
-      new import_obsidian9.Notice(String(e));
+      new import_obsidian12.Notice(String(e));
     }
   }
   async show() {
@@ -4215,6 +5608,17 @@ var GurpsAtlas = class extends import_obsidian9.Plugin {
       count = dialog.input("\u041A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E d6", "3");
     }
     const modifier = dialog.input(target === void 0 ? "\u041F\u043E\u043F\u0440\u0430\u0432\u043A\u0430 \u043A \u0441\u0443\u043C\u043C\u0435" : "\u041F\u043E\u043F\u0440\u0430\u0432\u043A\u0430 \u043A \u0443\u0440\u043E\u0432\u043D\u044E \xB7 3d6", "0");
+    const scene = this.data.maps.find((m) => m.id === this.data.current);
+    const mods = scene && target !== void 0 ? adjustments(scene).filter((x) => x.on) : [];
+    const bonus = sum(mods);
+    if (mods.length) {
+      const preview = dialog.help("");
+      const update = () => preview.setText(
+        breakdown(mods) + " \xB7 \u0420\u0430\u0437\u043E\u0432\u0430\u044F " + modifier.value + " \u2192 \u0443\u0440\u043E\u0432\u0435\u043D\u044C " + (target + bonus + Number(modifier.value))
+      );
+      modifier.oninput = update;
+      update();
+    }
     const result = dialog.form.createDiv({ cls: "ga-result" });
     const history = dialog.form.createDiv({ cls: "ga-history" });
     const refresh = () => {
@@ -4224,12 +5628,12 @@ var GurpsAtlas = class extends import_obsidian9.Plugin {
     };
     const run = () => {
       try {
-        const value = roll(count ? asNumber(count, 1, 100) : 3, asNumber(modifier), target);
+        const value = roll(count ? asNumber(count, 1, 100) : 3, asNumber(modifier) + bonus, target);
         this.log.unshift(label2 ? label2 + " \xB7 " + value : value);
         this.log.length = Math.min(20, this.log.length);
         refresh();
       } catch (e) {
-        new import_obsidian9.Notice(String(e));
+        new import_obsidian12.Notice(String(e));
       }
     };
     const b = dialog.form.createEl("button", { type: "submit", cls: "mod-cta", text: "\u0411\u0440\u043E\u0441\u0438\u0442\u044C" });
@@ -4237,7 +5641,7 @@ var GurpsAtlas = class extends import_obsidian9.Plugin {
       e.preventDefault();
       run();
     };
-    if (target !== void 0) {
+    if (target !== void 0 && !mods.length) {
       run();
       b.setText("\u0411\u0440\u043E\u0441\u0438\u0442\u044C \u0435\u0449\u0451 \u0440\u0430\u0437");
     } else refresh();
@@ -4251,11 +5655,11 @@ var GurpsAtlas = class extends import_obsidian9.Plugin {
     if (!actor.sheetId || file && this.sheetId(file) === actor.sheetId) return file;
     return this.app.vault.getMarkdownFiles().find((f) => this.sheetId(f) === actor.sheetId);
   }
-  async openNote(path, pane = "split") {
-    const file = this.app.vault.getFileByPath(path);
-    if (!file) return void new import_obsidian9.Notice("\u0417\u0430\u043C\u0435\u0442\u043A\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043F\u0440\u0438\u0432\u044F\u0437\u043A\u0443.");
+  async openNote(path2, pane = "split") {
+    const file = this.app.vault.getFileByPath(path2);
+    if (!file) return void new import_obsidian12.Notice("\u0417\u0430\u043C\u0435\u0442\u043A\u0430 \u043D\u0435 \u043D\u0430\u0439\u0434\u0435\u043D\u0430. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043F\u0440\u0438\u0432\u044F\u0437\u043A\u0443.");
     const ws = this.app.workspace;
-    let leaf = ws.getLeavesOfType("markdown").find((l) => l.getViewState().state?.file === path);
+    let leaf = ws.getLeavesOfType("markdown").find((l) => l.getViewState().state?.file === path2);
     if (!leaf) {
       leaf = pane === "tab" ? ws.getLeaf("tab") : ws.getLeaf("split", "vertical");
       await leaf.openFile(file, { state: { mode: "preview" } });
@@ -4272,9 +5676,9 @@ var GurpsAtlas = class extends import_obsidian9.Plugin {
     const vault = this.app.vault;
     const prefix = folder && folder !== "/" ? folder + "/" : "";
     if (prefix && !vault.getAbstractFileByPath(folder)) await vault.createFolder(folder);
-    let path = prefix + base;
-    for (let n = 2; vault.getAbstractFileByPath(path + ".md"); n++) path = prefix + base + " " + n;
-    return path;
+    let path2 = prefix + base;
+    for (let n = 2; vault.getAbstractFileByPath(path2 + ".md"); n++) path2 = prefix + base + " " + n;
+    return path2;
   }
   character(imported) {
     if (!imported) return void editSheet(this);
@@ -4283,11 +5687,11 @@ var GurpsAtlas = class extends import_obsidian9.Plugin {
     dialog.help("\u0421\u043E\u0437\u0434\u0430\u0441\u0442 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u0443\u044E \u0437\u0430\u043C\u0435\u0442\u043A\u0443 \u0432 \u043F\u0430\u043F\u043A\u0435 \xAB\u041F\u0435\u0440\u0441\u043E\u043D\u0430\u0436\u0438\xBB.");
     dialog.submit("\u0418\u043C\u043F\u043E\u0440\u0442\u0438\u0440\u043E\u0432\u0430\u0442\u044C", async () => {
       const link = mentorUrl(input.value.trim());
-      const response = await (0, import_obsidian9.requestUrl)({ url: link.data, throw: false });
+      const response = await (0, import_obsidian12.requestUrl)({ url: link.data, throw: false });
       if (response.status !== 200) throw Error("GMentor \u0432\u0435\u0440\u043D\u0443\u043B \u043A\u043E\u0434 " + response.status);
       const { name, body, portrait } = parseMentor(response.text);
       const source = link.view;
-      const path = await this.sheetPath(name);
+      const path2 = await this.sheetPath(name);
       const vault = this.app.vault;
       const id = crypto.randomUUID();
       let image;
@@ -4295,14 +5699,14 @@ var GurpsAtlas = class extends import_obsidian9.Plugin {
       if (extension) {
         try {
           const bytes = Uint8Array.from(atob(portrait), (c) => c.charCodeAt(0));
-          image = await vault.createBinary(path + "-" + id.slice(0, 8) + extension, bytes.buffer);
+          image = await vault.createBinary(path2 + "-" + id.slice(0, 8) + extension, bytes.buffer);
         } catch {
-          new import_obsidian9.Notice("\u041F\u043E\u0440\u0442\u0440\u0435\u0442 \u043D\u0435 \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u043B\u0441\u044F");
+          new import_obsidian12.Notice("\u041F\u043E\u0440\u0442\u0440\u0435\u0442 \u043D\u0435 \u0437\u0430\u0433\u0440\u0443\u0437\u0438\u043B\u0441\u044F");
         }
       }
       let file;
       try {
-        file = await vault.create(path + ".md", sheetText(name, id, body, source, image?.path));
+        file = await vault.create(path2 + ".md", sheetText(name, id, body, source, image?.path));
       } catch (e) {
         if (image) await vault.delete(image);
         throw e;

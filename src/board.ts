@@ -1,3 +1,5 @@
+import { order, advance, turnOf, resetTurns, labels } from "./combat"
+import { groupDialog, modifierDialog, stances, strikeDialog, undo } from "./battle-ui"
 import { planDialog, showPlan } from "./planner"
 import { ItemView, Notice, type WorkspaceLeaf } from "obsidian"
 import type GurpsAtlas from "./main"
@@ -140,38 +142,37 @@ export class Board extends ItemView {
   private roster(map: Scene) {
     const plugin = this.plugin
     const root = this.contentEl
-    const turns = (plugin.data.turns ??= {})
-    const turn = (turns[map.id] ??= { actor: "", round: 1 })
-    const actors = [...map.actors].sort(
-      (a, b) =>
-        (b.instance?.initiative ?? 0) - (a.instance?.initiative ?? 0) ||
-        (b.instance?.stats.DX ?? 0) - (a.instance?.stats.DX ?? 0)
-    )
+    const turn = turnOf(plugin.data, map)
+    const actors = order(map)
     const current = actors.findIndex((a) => a.id === turn.actor)
     const bar = root.createDiv({ cls: "ga-tabs" })
     bar.createEl("strong", { text: "Раунд " + turn.round })
     button(bar, current < 0 ? "Начать" : "Следующий ход", "step-forward", () => {
-      if (current === actors.length - 1) turn.round++
-      turn.actor = actors[(current + 1) % actors.length].id
-      plugin.save()
+      advance(plugin.data, map)
+      plugin.refresh()
     })
     button(
       bar,
       "Сбросить ходы",
       "rotate-ccw",
       () => {
-        turn.actor = ""
-        turn.round = 1
-        plugin.save()
+        resetTurns(plugin.data, map)
+        plugin.refresh()
       },
       true
     )
+    button(bar, "Попадание", "crosshair", () => strikeDialog(plugin, map))
+    button(bar, "Проверка всех", "dices", () => groupDialog(plugin, map, actors))
+    button(bar, "Поправки", "sliders-horizontal", () => modifierDialog(plugin, map))
+    if (map.battle?.last) button(bar, "Отменить удар", "undo-2", () => undo(plugin, map))
     for (const actor of actors) {
       const row = root.createDiv({ cls: "ga-combat ga-" + actor.kind })
       if (actor.id === turn.actor) row.addClass("ga-active")
       const state = actor.instance
       const head = row.createDiv({ cls: "ga-tabs" })
       button(head, actor.name, "user", () => instanceDialog(plugin, actor))
+      button(head, "Манёвр и состояния", "activity", () => stances(plugin, map, actor), true)
+      if (labels(actor)) row.createDiv({ text: labels(actor) })
       if (actor.file)
         button(head, "Лист", "book-open", () => void plugin.openNote(plugin.resolve(actor)?.path ?? ""), true)
       if (!state) {
@@ -179,7 +180,6 @@ export class Board extends ItemView {
         continue
       }
       head.createSpan({ text: "ИН " + state.initiative + " · DR " + state.stats.DR, cls: "ga-hint" })
-      if (state.status) row.createDiv({ text: state.status })
       const counters = row.createDiv({ cls: "ga-tabs" })
       for (const key of ["hp", "fp"] as const) {
         const max = state.stats[key.toUpperCase()]

@@ -1,3 +1,5 @@
+import type { Battle, Stance, Turn } from "./combat.ts"
+import type { Sight } from "./geometry.ts"
 import type { Instance } from "./sheet.ts"
 
 export type Point = { x: number; y: number }
@@ -12,13 +14,17 @@ export type Actor = {
   origin: Point
   legs: Leg[]
   instance?: Instance
+  stance?: Stance
+  secret?: boolean
 }
-export type Pin = { id: string; name: string; point: Point; map: string; file: string }
+export type Pin = { public?: boolean; id: string; name: string; point: Point; map: string; file: string }
 export type Scene = {
   id: string
   name: string
   image: string
   widthKm: number
+  sight?: Sight
+  battle?: Battle
   building: string
   actors: Actor[]
   pins: Pin[]
@@ -31,7 +37,7 @@ export type Campaign = {
   minute: number
   epoch?: string
   cards?: BoardCard[]
-  turns?: Record<string, { actor: string; round: number }>
+  turns?: Record<string, Turn>
 }
 
 export function localDate() {

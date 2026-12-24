@@ -1,3 +1,7 @@
+import { tokenDiameter, snap } from "./geometry"
+import { Tactics } from "./tactics"
+import { adjustments, labels, order, sum, turnOf } from "./combat"
+import { groupDialog, modifierDialog, roundBar, stances, strikeDialog, undo } from "./battle-ui"
 import { ItemView, Menu, Notice, setIcon, type WorkspaceLeaf } from "obsidian"
 import type GurpsAtlas from "./main"
 import {
@@ -58,12 +62,22 @@ export class Atlas extends ItemView {
   private top = 0
   private markers = new Map<Actor, HTMLElement>()
   private observer?: ResizeObserver
+  private panel?: HTMLElement
+  private panelKey = ""
+  private tactics: Tactics
+  private battle = false
+  private undoMove?: HTMLButtonElement
 
   constructor(
     leaf: WorkspaceLeaf,
     private plugin: GurpsAtlas
   ) {
     super(leaf)
+    this.tactics = new Tactics(
+      plugin,
+      () => this.draw(),
+      (a) => this.focusActor(a)
+    )
   }
   getViewType() {
     return VIEW
@@ -167,6 +181,7 @@ export class Atlas extends ItemView {
           .pop()!
           .replace(/\.[^.]+$/, "")
       if (existing) {
+        if (existing.image !== path && existing.sight) existing.sight.mask = []
         Object.assign(existing, { image: path, name: title, widthKm })
         this.changed()
         return
@@ -194,12 +209,29 @@ export class Atlas extends ItemView {
     this.observer?.disconnect()
     this.aspect = 0
     this.markers.clear()
+    this.panel = undefined
+    this.panelKey = ""
+    this.undoMove = undefined
     const root = this.contentEl
     root.empty()
     root.addClass("ga-root")
     const map = this.map
     for (const id of this.selected) if (!map?.actors.some((a) => a.id === id)) this.selected.delete(id)
+    root.toggleClass("ga-battle", !!map && this.battle)
     const bar = root.createDiv({ cls: "ga-bar" })
+    if (map) {
+      const toggle = button(bar, this.battle ? "Карта" : "Бой", this.battle ? "map" : "swords", () => {
+        this.battle = !this.battle
+        if (this.battle) {
+          const sight = (map.sight ??= {})
+          sight.grid ??= true
+          this.plugin.save()
+        }
+        this.render()
+      })
+      toggle.addClass("ga-switch-mode")
+      toggle.setAttribute("aria-pressed", String(this.battle))
+    }
     if (map) {
       const goBack = button(bar, "Назад", "arrow-left", () => this.visit(this.back.pop()!, false), true)
       goBack.disabled = !this.back.length
@@ -210,45 +242,47 @@ export class Atlas extends ItemView {
       )
       maps.title = "Все карты"
       maps.onchange = () => this.visit(maps.value)
-      button(bar, "Создать карту", "plus", () => this.editMap(), true)
+      if (!this.battle) button(bar, "Создать карту", "plus", () => this.editMap(), true)
       button(bar, "Настроить карту", "settings-2", () => this.editMap(map), true)
-      button(bar, "Этаж", "layers", () => this.editMap(undefined, map))
+      if (!this.battle) button(bar, "Этаж", "layers", () => this.editMap(undefined, map))
     }
-    button(bar, "Доска мастера", "panels-top-left", () => void this.plugin.board())
-    const sheets = button(bar, "Листы", "book-user", () => {
-      const menu = new Menu()
-      menu.addItem((i) =>
-        i
-          .setTitle("Редактор персонажей")
-          .setIcon("pencil")
-          .onClick(() => sheetPicker(this.plugin))
-      )
-      menu.addItem((i) =>
-        i
-          .setTitle("Импорт из GMentor")
-          .setIcon("download")
-          .onClick(() => this.plugin.character(true))
-      )
-      menu.addItem((i) =>
-        i
-          .setTitle("Создать лист")
-          .setIcon("plus")
-          .onClick(() => this.plugin.character(false))
-      )
-      menu.addSeparator()
-      for (const f of this.app.vault
-        .getMarkdownFiles()
-        .filter((f) => this.plugin.sheetId(f))
-        .sort((a, b) => a.path.localeCompare(b.path, "ru")))
+    button(bar, "Доска мастера", "panels-top-left", () => void this.plugin.board(), this.battle)
+    if (!this.battle) {
+      const sheets = button(bar, "Листы", "book-user", () => {
+        const menu = new Menu()
         menu.addItem((i) =>
           i
-            .setTitle(f.path.replace(/^Персонажи\//, "").slice(0, -3))
-            .setIcon("user")
-            .onClick(() => void this.plugin.openNote(f.path))
+            .setTitle("Редактор персонажей")
+            .setIcon("pencil")
+            .onClick(() => sheetPicker(this.plugin))
         )
-      const rect = sheets.getBoundingClientRect()
-      menu.showAtPosition({ x: rect.left, y: rect.bottom })
-    })
+        menu.addItem((i) =>
+          i
+            .setTitle("Импорт из GMentor")
+            .setIcon("download")
+            .onClick(() => this.plugin.character(true))
+        )
+        menu.addItem((i) =>
+          i
+            .setTitle("Создать лист")
+            .setIcon("plus")
+            .onClick(() => this.plugin.character(false))
+        )
+        menu.addSeparator()
+        for (const f of this.app.vault
+          .getMarkdownFiles()
+          .filter((f) => this.plugin.sheetId(f))
+          .sort((a, b) => a.path.localeCompare(b.path, "ru")))
+          menu.addItem((i) =>
+            i
+              .setTitle(f.path.replace(/^Персонажи\//, "").slice(0, -3))
+              .setIcon("user")
+              .onClick(() => void this.plugin.openNote(f.path))
+          )
+        const rect = sheets.getBoundingClientRect()
+        menu.showAtPosition({ x: rect.left, y: rect.bottom })
+      })
+    }
     button(bar, "Кубики", "dices", () => this.plugin.dice()).addClass("mod-cta")
     if (!map) {
       const intro = root.createDiv({ cls: "ga-intro" })
@@ -260,15 +294,25 @@ export class Atlas extends ItemView {
       button(intro, "Создать карту", "plus", () => this.editMap()).addClass("mod-cta")
       return
     }
-    const stage = (this.stage = root.createDiv({ cls: "ga-stage" }))
+    const body = root.createDiv({ cls: "ga-map-body" })
+    const stage = (this.stage = body.createDiv({ cls: "ga-stage" }))
+    if (this.battle) {
+      this.panel = body.createDiv({ cls: "ga-battle-panel" })
+      this.battlePanel(map)
+      button(bar, "Поправки · " + sum(adjustments(map)), "sliders-horizontal", () =>
+        modifierDialog(this.plugin, map)
+      )
+    }
     this.layer = stage.createDiv({ cls: "ga-layer" })
     const image = this.layer.createEl("img")
     image.draggable = false
     this.shade = this.layer.createDiv({ cls: "ga-night" })
+    this.tactics.mount(stage, bar, map, this.battle)
     const tools = stage.createDiv({ cls: "ga-tools" })
     button(tools, "Приблизить", "plus", () => this.zoom(1.5), true)
     button(tools, "Отдалить", "minus", () => this.zoom(1 / 1.5), true)
     button(tools, "Вся карта", "maximize", () => this.reset(), true)
+    this.undoMove = button(tools, "Отменить перетаскивание", "undo-2", () => this.tactics.undo(), true)
     const floors = this.data.maps.filter((m) => m.building === map.building)
     if (floors.length > 1) {
       const list = stage.createDiv({ cls: "ga-floors" })
@@ -278,7 +322,8 @@ export class Atlas extends ItemView {
       }
     }
     this.status = root.createDiv({ cls: "ga-status" })
-    this.timeline(root)
+    if (this.battle) roundBar(this.plugin, map, root, (a) => this.focusActor(a))
+    else this.timeline(root)
     const loading = stage.createDiv({ cls: "ga-loading", text: "Загрузка карты…" })
     image.onload = () => {
       if (stage !== this.stage || !stage.isConnected) return
@@ -294,12 +339,114 @@ export class Atlas extends ItemView {
     image.src = this.url(map.image)
   }
 
+  private battlePanel(map: Scene) {
+    const panel = this.panel
+    if (!panel) return
+    const turn = turnOf(this.data, map)
+    const key = JSON.stringify([turn.actor, ...this.selected])
+    if (key === this.panelKey) return
+    this.panelKey = key
+    const scroll = panel.querySelector(".ga-fighters")?.scrollTop ?? 0
+    panel.empty()
+    const actors = order(map)
+    const current = actors.find((a) => a.id === turn.actor)
+    const selected = actors.filter((a) => this.selected.has(a.id))
+    const focus = selected[0] ?? current ?? actors[0]
+    const group = selected.length ? selected : actors
+    const header = panel.createDiv({ cls: "ga-fight-heading" })
+    header.createEl("strong", { text: "Инициатива" })
+    header.createSpan({ text: String(actors.length) })
+    if (!focus) {
+      panel.createDiv({ cls: "ga-empty", text: "Добавьте жетоны через правую кнопку мыши." })
+      return
+    }
+    const list = panel.createDiv({ cls: "ga-fighters" })
+    for (const a of actors) {
+      const row = list.createEl("button", { cls: "ga-fighter ga-" + a.kind })
+      row.toggleClass("is-current", a === current)
+      row.toggleClass("is-picked", selected.includes(a))
+      row.setAttribute("aria-label", a.name)
+      const stats = a.instance
+      const top = row.createDiv()
+      top.createEl("strong", { text: a.name })
+      top.createSpan({ text: stats ? "ИН " + stats.initiative : "—" })
+      if (stats) {
+        const meters = row.createDiv({ cls: "ga-resources" })
+        for (const key of ["hp", "fp"] as const) {
+          const max = stats.stats[key.toUpperCase()]
+          const pool = meters.createSpan({ text: key.toUpperCase() + " " + stats[key] + "/" + max })
+          pool.toggleClass("ga-low", stats[key] <= max / 3)
+          pool.style.setProperty("--fill", 100 * clamp(stats[key] / Math.max(1, max), 0, 1) + "%")
+        }
+      }
+      const effects = labels(a)
+      if (effects) row.createEl("small", { text: effects })
+      row.onclick = (e) => {
+        if (e.ctrlKey || e.shiftKey || e.metaKey) {
+          if (this.selected.has(a.id)) this.selected.delete(a.id)
+          else this.selected.add(a.id)
+          this.panelKey = ""
+          this.draw()
+        } else this.focusActor(a)
+      }
+    }
+    list.scrollTop = scroll
+    const target = list.querySelector<HTMLElement>(selected.length ? ".is-picked" : ".is-current")
+    if (
+      target &&
+      selected.length <= 1 &&
+      (target.offsetTop < scroll || target.offsetTop + target.offsetHeight > scroll + list.clientHeight)
+    )
+      list.scrollTop = target.offsetTop
+    const controls = panel.createDiv({ cls: "ga-fight-controls" })
+    const title = controls.createDiv({ cls: "ga-fight-heading" })
+    title.createEl("strong", { text: focus.name })
+    button(
+      title,
+      "Параметры экземпляра",
+      "sliders-horizontal",
+      () => instanceDialog(this.plugin, focus),
+      true
+    )
+    const state = focus.instance
+    if (state) {
+      const quick = controls.createDiv({ cls: "ga-fight-pools" })
+      for (const key of ["hp", "fp"] as const) {
+        const type = key.toUpperCase()
+        const box = quick.createDiv({ cls: "ga-counter" })
+        const change = (by: number) => {
+          state[key] = clamp(state[key] + by, -1e6, state.stats[type])
+          this.plugin.refresh()
+        }
+        button(box, "Уменьшить " + type, "minus", () => change(-1), true)
+        box.createSpan({ text: type + " " + state[key] })
+        button(box, "Восстановить " + type, "plus", () => change(1), true).disabled =
+          state[key] >= state.stats[type]
+      }
+    }
+    const actions = controls.createDiv({ cls: "ga-action-grid" })
+    button(actions, "Манёвр", "activity", () => stances(this.plugin, map, focus))
+    button(actions, "Попадание", "crosshair", () => strikeDialog(this.plugin, map, selected[0]))
+    button(actions, "Проверка · " + group.length, "dices", () => groupDialog(this.plugin, map, group))
+    button(actions, "Отменить удар", "undo-2", () => undo(this.plugin, map)).disabled = !map.battle?.last
+    const recent = map.battle?.log ?? []
+    if (recent.length) {
+      const history = controls.createEl("details", { cls: "ga-fight-log" })
+      history.createEl("summary", { text: recent[0] })
+      recent.slice(1).forEach((v) => history.createDiv({ text: v }))
+    }
+  }
+  private focusActor(actor: Actor) {
+    this.selected.clear()
+    this.selected.add(actor.id)
+    if (this.aspect) this.draw()
+  }
   private reset() {
     this.cameras.delete(this.map!.id)
     this.layout()
   }
   private layout() {
-    if (!this.aspect || !this.stage.clientWidth || !this.stage.clientHeight) return
+    if (!this.map || !this.aspect || !this.stage.clientWidth || !this.stage.clientHeight) return
     const w = this.stage.clientWidth,
       h = this.stage.clientHeight
     this.fit = Math.min(w, h * this.aspect)
@@ -307,9 +454,13 @@ export class Atlas extends ItemView {
     this.width = this.fit * camera.zoom
     this.left = w / 2 - camera.x * this.width
     this.top = h / 2 - (camera.y * this.width) / this.aspect
+    const size = tokenDiameter(this.width / (this.map.widthKm * 1000))
+    this.layer.style.setProperty("--piece", size + "px")
+    this.layer.toggleClass("ga-mini-tokens", size < 24)
     this.layer.style.width = this.width + "px"
     this.layer.style.height = this.width / this.aspect + "px"
-    this.layer.style.transform = `translate(${this.left}px,${this.top}px)`
+    this.layer.style.left = this.left + "px"
+    this.layer.style.top = this.top + "px"
     this.draw()
   }
   private point(x: number, y: number) {
@@ -318,7 +469,11 @@ export class Atlas extends ItemView {
   private zoom(factor: number, x = this.stage.clientWidth / 2, y = this.stage.clientHeight / 2) {
     if (!this.aspect) return
     const anchor = this.point(x, y)
-    const zoom = clamp((this.width / this.fit) * factor, 0.3, 300)
+    const zoom = clamp(
+      (this.width / this.fit) * factor,
+      0.3,
+      Math.max(300, Math.min(25000, 16000000 / this.fit))
+    )
     const width = this.fit * zoom
     this.cameras.set(this.map!.id, {
       x: clamp(anchor.x + (this.stage.clientWidth / 2 - x) / width, 0, 1),
@@ -333,7 +488,8 @@ export class Atlas extends ItemView {
       const rect = stage.getBoundingClientRect()
       return { x: e.clientX - rect.left, y: e.clientY - rect.top }
     }
-    const onControl = (e: MouseEvent) => (e.target as Element).closest("button,.ga-tools,.ga-floors")
+    const onControl = (e: MouseEvent) =>
+      (e.target as Element).closest("button,.ga-tools,.ga-floors,.ga-guide,.ga-instruments")
     stage.onwheel = (e) => {
       e.preventDefault()
       const p = coords(e)
@@ -449,6 +605,14 @@ export class Atlas extends ItemView {
       [["", "Из листа или значок типа"], ...imageChoices(this.app)],
       actor?.portrait
     )
+    const hidden = dialog.pick(
+      "В окне игроков",
+      [
+        ["no", "Показывать на открытой местности"],
+        ["yes", "Скрыть"]
+      ],
+      actor?.secret ? "yes" : "no"
+    )
     const count = actor ? null : dialog.input("Количество жетонов", "1")
     const previous = file.value
     dialog.help(
@@ -465,6 +629,7 @@ export class Atlas extends ItemView {
         kind: kind.value as Actor["kind"],
         file: file.value,
         portrait: portrait.value,
+        secret: hidden.value === "yes",
         sheetId: note ? this.plugin.sheetId(note) : ""
       }
       if (actor) {
@@ -488,7 +653,7 @@ export class Atlas extends ItemView {
           created.push({
             ...fields,
             name: n === 1 ? title : title + " " + (i + 1),
-            origin: point,
+            origin: map.sight?.snap ? snap(point, map.widthKm, this.aspect) : point,
             id: uid(),
             legs: [],
             instance
@@ -512,6 +677,14 @@ export class Atlas extends ItemView {
       pin?.map
     )
     const note = dialog.pick("Или заметка", [["", "Выберите заметку"], ...this.notes()], pin?.file)
+    const share = dialog.pick(
+      "В окне игроков",
+      [
+        ["no", "Секретная метка"],
+        ["yes", "Показать подпись на открытой местности"]
+      ],
+      pin?.public ? "yes" : "no"
+    )
     note.onchange = () => {
       if (note.value) scene.value = ""
     }
@@ -523,7 +696,12 @@ export class Atlas extends ItemView {
         this.data.maps.find((m) => m.id === scene.value)?.name ||
         this.app.vault.getFileByPath(note.value)?.basename
       if (!fallback) throw Error("Выберите карту или заметку")
-      const fields = { name: name.value.trim() || fallback, map: scene.value, file: note.value }
+      const fields = {
+        name: name.value.trim() || fallback,
+        map: scene.value,
+        file: note.value,
+        public: share.value === "yes"
+      }
       if (pin) Object.assign(pin, fields)
       else map.pins.push({ ...fields, point, id: uid() })
       this.changed()
@@ -577,6 +755,7 @@ export class Atlas extends ItemView {
         else void this.plugin.openNote(pin.file)
       })
       el.addClass("ga-pin")
+      el.title = pin.name + (pin.public ? " · видна игрокам" : " · только мастер")
       this.place(el, pin.point)
       el.oncontextmenu = (e) => {
         e.preventDefault()
@@ -601,6 +780,13 @@ export class Atlas extends ItemView {
       const src = this.url(actor.portrait || (typeof auto === "string" ? auto : ""))
       if (src) marker.createEl("img", { attr: { src } })
       else setIcon(marker.createSpan({ cls: "ga-symbol" }), icons[actor.kind])
+      marker.toggleClass("ga-concealed", !!actor.secret)
+      if (this.battle) {
+        const caption = labels(actor)
+        if (caption) marker.createSpan({ cls: "ga-condition", text: caption })
+        marker.toggleClass("ga-current-token", turnOf(this.data, map).actor === actor.id)
+      }
+      this.tactics.draggable(marker, actor, this.selected)
       const state = actor.instance
       const name = marker.createSpan({ cls: "ga-name", text: actor.name })
       if (state)
@@ -622,6 +808,39 @@ export class Atlas extends ItemView {
       marker.oncontextmenu = (e) => {
         e.preventDefault()
         const menu = new Menu()
+        menu.addItem((i) =>
+          i
+            .setTitle("Манёвр и состояния")
+            .setIcon("activity")
+            .onClick(() => stances(this.plugin, map, actor))
+        )
+        if (actor.instance) {
+          menu.addItem((i) =>
+            i
+              .setTitle("Рассчитать попадание")
+              .setIcon("crosshair")
+              .onClick(() => strikeDialog(this.plugin, map, actor))
+          )
+          const group = this.selected.has(actor.id)
+            ? map.actors.filter((a) => this.selected.has(a.id))
+            : [actor]
+          menu.addItem((i) =>
+            i
+              .setTitle("Проверка · " + group.length)
+              .setIcon("dices")
+              .onClick(() => groupDialog(this.plugin, map, group))
+          )
+        }
+        menu.addItem((i) =>
+          i
+            .setTitle(actor.secret ? "Показать игрокам" : "Скрыть от игроков")
+            .setIcon(actor.secret ? "eye" : "eye-off")
+            .onClick(() => {
+              actor.secret = !actor.secret
+              this.changed()
+            })
+        )
+        menu.addSeparator()
         menu.addItem((i) =>
           i
             .setTitle("Параметры экземпляра")
@@ -664,20 +883,30 @@ export class Atlas extends ItemView {
     this.draw()
   }
   private draw() {
+    const scene = this.map
+    if (!this.aspect || !scene) return
     this.shade.style.opacity = String(darkness(this.data.minute))
-    this.time.setText(stamp(this.data))
+    if (!this.battle) this.time.setText(stamp(this.data))
+    if (this.undoMove) this.undoMove.disabled = !this.tactics.canUndo
+    this.tactics.draw(
+      { left: this.left, top: this.top, width: this.width, height: this.width / this.aspect },
+      this.cameras.get(scene.id) ?? { x: 0.5, y: 0.5, zoom: 1 }
+    )
+    if (this.battle) this.battlePanel(scene)
     const info: string[] = []
     this.layer.querySelectorAll(".ga-route").forEach((el) => el.remove())
     for (const [actor, marker] of this.markers) {
-      const p = position(actor, this.data.minute)
+      const p = this.tactics.preview(actor) ?? position(actor, this.data.minute)
       this.place(marker, p)
       const selected = this.selected.has(actor.id)
       marker.toggleClass("is-chosen", selected)
       const end = actor.legs.at(-1)?.end
       const summary = end && end > this.data.minute ? " → " + stamp(this.data, arrival(end)) : ""
-      marker.title = actor.name + summary
+      marker.title = actor.name + summary + (actor.secret ? " · скрыт от игроков" : "")
       if (selected) info.push(marker.title)
+      if (this.battle) continue
       for (const leg of actor.legs) {
+        if (leg.end === leg.start) continue
         if (leg.end <= this.data.minute && !selected) continue
         const start = selected || leg.start >= this.data.minute ? leg.from : p
         const dx = (leg.to.x - start.x) * this.width
@@ -690,9 +919,12 @@ export class Atlas extends ItemView {
       }
     }
     this.status.setText(
-      info.length
-        ? info.join(" · ") + "   |   ПКМ по карте — перемещение"
-        : "ПКМ — жетон или переход   ·   Ctrl + клик / Shift + рамка — группа   ·   Двойной клик — параметры или лист"
+      this.battle
+        ? (info.length ? info.join(" · ") + "   |   " : "") +
+            "Тяните жетон для движения · Ctrl — группа · Alt — без привязки"
+        : info.length
+          ? info.join(" · ") + "   |   ПКМ по карте — перемещение"
+          : "ПКМ — жетон или переход   ·   Ctrl + клик / Shift + рамка — группа   ·   Двойной клик — параметры или лист"
     )
   }
 
@@ -700,7 +932,7 @@ export class Atlas extends ItemView {
     this.data.minute = Math.max(0, minute)
     if (minute < this.start || minute > this.start + this.span)
       this.start = Math.max(0, Math.floor(this.data.minute / this.span) * this.span)
-    this.range()
+    if (!this.battle) this.range()
     this.draw()
     this.plugin.save()
   }

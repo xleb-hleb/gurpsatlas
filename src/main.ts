@@ -1,3 +1,6 @@
+import { registerAudience, syncAudience } from "./audience"
+import { adjustments, sum } from "./combat"
+import { breakdown } from "./battle-ui"
 import { registerLibrary } from "./library"
 import { Planner, PLAN, showPlan, planDialog } from "./planner"
 import { Notice, Plugin, TFile, requestUrl, type WorkspaceLeaf } from "obsidian"
@@ -31,6 +34,7 @@ export default class GurpsAtlas extends Plugin {
     this.addCommand({ id: "plan", name: "План кампании", callback: () => void showPlan(this) })
     this.addCommand({ id: "quest", name: "Новое задание", callback: () => planDialog(this, "Задание") })
     this.addCommand({ id: "event", name: "Новое событие", callback: () => planDialog(this, "Событие") })
+    registerAudience(this)
     registerNavigation(this)
     registerCharacterSheets(this)
     registerLibrary(this)
@@ -107,6 +111,7 @@ export default class GurpsAtlas extends Plugin {
     )
   }
   save() {
+    syncAudience(this)
     for (const leaf of this.app.workspace.getLeavesOfType(PLAN))
       if (leaf.view instanceof Planner) leaf.view.render()
     for (const leaf of this.app.workspace.getLeavesOfType(BOARD))
@@ -164,6 +169,22 @@ export default class GurpsAtlas extends Plugin {
       count = dialog.input("Количество d6", "3")
     }
     const modifier = dialog.input(target === undefined ? "Поправка к сумме" : "Поправка к уровню · 3d6", "0")
+    const scene = this.data.maps.find((m) => m.id === this.data.current)
+    const mods = scene && target !== undefined ? adjustments(scene).filter((x) => x.on) : []
+    const bonus = sum(mods)
+    if (mods.length) {
+      const preview = dialog.help("")
+      const update = () =>
+        preview.setText(
+          breakdown(mods) +
+            " · Разовая " +
+            modifier.value +
+            " → уровень " +
+            (target! + bonus + Number(modifier.value))
+        )
+      modifier.oninput = update
+      update()
+    }
     const result = dialog.form.createDiv({ cls: "ga-result" })
     const history = dialog.form.createDiv({ cls: "ga-history" })
     const refresh = () => {
@@ -173,7 +194,7 @@ export default class GurpsAtlas extends Plugin {
     }
     const run = () => {
       try {
-        const value = roll(count ? asNumber(count, 1, 100) : 3, asNumber(modifier), target)
+        const value = roll(count ? asNumber(count, 1, 100) : 3, asNumber(modifier) + bonus, target)
         this.log.unshift(label ? label + " · " + value : value)
         this.log.length = Math.min(20, this.log.length)
         refresh()
@@ -186,7 +207,7 @@ export default class GurpsAtlas extends Plugin {
       e.preventDefault()
       run()
     }
-    if (target !== undefined) {
+    if (target !== undefined && !mods.length) {
       run()
       b.setText("Бросить ещё раз")
     } else refresh()
