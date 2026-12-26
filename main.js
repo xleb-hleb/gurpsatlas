@@ -4935,25 +4935,37 @@ function registerLibrary(p) {
 var import_obsidian16 = require("obsidian");
 
 // src/mobile-layout.ts
-function avoidMobileNavigation(root) {
+function avoidMobileNavigation(root, spacer, headerSpace, phone) {
   const doc = root.ownerDocument;
   const view = doc.defaultView;
   let bars = [];
+  const header = root.closest(".workspace-leaf-content")?.querySelector(":scope > .view-header");
   let frame2 = 0;
   const update = () => {
     frame2 = 0;
     const bounds2 = root.getBoundingClientRect();
-    let inset = 0;
+    const headerRect = header?.getBoundingClientRect();
+    const top = headerRect && headerRect.height && headerRect.top < bounds2.top + 80 && headerRect.bottom > bounds2.top ? Math.ceil(headerRect.bottom - bounds2.top + 4) : 0;
+    const headerInset = top + "px";
+    if (headerSpace.style.getPropertyValue("--ga-header-inset") !== headerInset)
+      headerSpace.style.setProperty("--ga-header-inset", headerInset);
+    const viewportBottom = view.visualViewport ? view.visualViewport.offsetTop + view.visualViewport.height : view.innerHeight;
+    const clipped = Math.max(0, Math.ceil(bounds2.bottom - viewportBottom));
+    let inset = clipped;
+    let knownNavigation = false;
     for (const bar of bars) {
       const style = view.getComputedStyle(bar);
       const rect = bar.getBoundingClientRect();
-      if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0 || !rect.height || rect.right <= bounds2.left || rect.left >= bounds2.right || rect.top >= bounds2.bottom || rect.bottom <= bounds2.top || bar.hasClass("mobile-navbar") && doc.body.hasClass("is-hidden-nav"))
+      if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0 || !rect.height || rect.right <= bounds2.left || rect.left >= bounds2.right || bar.hasClass("mobile-navbar") && doc.body.hasClass("is-hidden-nav"))
         continue;
-      inset = Math.max(inset, Math.ceil(bounds2.bottom - rect.top + 6));
+      knownNavigation = knownNavigation || rect.top < viewportBottom;
+      if (rect.top < bounds2.bottom && rect.bottom > bounds2.top)
+        inset = Math.max(inset, Math.ceil(bounds2.bottom - rect.top + 8));
     }
-    const value = inset + "px";
-    if (root.style.getPropertyValue("--ga-navigation-inset") !== value)
-      root.style.setProperty("--ga-navigation-inset", value);
+    const fallback = phone && !knownNavigation && !doc.body.hasClass("is-hidden-nav");
+    const value = fallback ? `max(${inset}px,calc(96px + env(safe-area-inset-bottom,0px)))` : inset + "px";
+    if (spacer.style.getPropertyValue("--ga-navigation-inset") !== value)
+      spacer.style.setProperty("--ga-navigation-inset", value);
   };
   const schedule = () => {
     if (!frame2) frame2 = view.requestAnimationFrame(update);
@@ -4967,6 +4979,7 @@ function avoidMobileNavigation(root) {
       attributes2.disconnect();
       bars = next;
       sizes.observe(root);
+      if (header) sizes.observe(header);
       attributes2.observe(doc.body, { attributes: true, attributeFilter: ["class", "style"] });
       for (const bar of bars) {
         sizes.observe(bar);
@@ -4980,11 +4993,13 @@ function avoidMobileNavigation(root) {
   });
   navigation.observe(doc.body, { childList: true, subtree: true });
   sizes.observe(root);
+  if (header) sizes.observe(header);
   attributes2.observe(doc.body, { attributes: true, attributeFilter: ["class", "style"] });
   findBars();
   doc.addEventListener("transitionend", schedule, true);
   view.addEventListener("resize", findBars);
   view.visualViewport?.addEventListener("resize", schedule);
+  view.visualViewport?.addEventListener("scroll", schedule);
   return () => {
     sizes.disconnect();
     attributes2.disconnect();
@@ -4992,8 +5007,10 @@ function avoidMobileNavigation(root) {
     doc.removeEventListener("transitionend", schedule, true);
     view.removeEventListener("resize", findBars);
     view.visualViewport?.removeEventListener("resize", schedule);
+    view.visualViewport?.removeEventListener("scroll", schedule);
     if (frame2) view.cancelAnimationFrame(frame2);
-    root.style.removeProperty("--ga-navigation-inset");
+    spacer.style.removeProperty("--ga-navigation-inset");
+    headerSpace.style.removeProperty("--ga-header-inset");
   };
 }
 
@@ -7206,8 +7223,11 @@ var Atlas = class extends import_obsidian13.ItemView {
   clearTouch;
   clearNavigation;
   cancelTimeSlider;
+  get mobile() {
+    return import_obsidian13.Platform.isMobile || import_obsidian13.Platform.isMobileApp || this.contentEl.ownerDocument.body.hasClass("is-mobile");
+  }
   get touch() {
-    return import_obsidian13.Platform.isMobile || !!this.contentEl.ownerDocument.defaultView?.matchMedia("(any-pointer: coarse)").matches;
+    return this.mobile || !!this.contentEl.ownerDocument.defaultView?.matchMedia("(any-pointer: coarse)").matches;
   }
   undoMove;
   placing;
@@ -7399,7 +7419,7 @@ var Atlas = class extends import_obsidian13.ItemView {
     root.empty();
     root.addClass("ga-root");
     root.toggleClass("ga-touch", this.touch);
-    if (import_obsidian13.Platform.isMobile) this.clearNavigation = avoidMobileNavigation(root);
+    root.toggleClass("ga-mobile", this.mobile);
     const map = this.map;
     for (const id of this.selected) if (!map?.actors.some((a) => a.id === id)) this.selected.delete(id);
     root.toggleClass("ga-battle", !!map && this.battle);
@@ -7585,7 +7605,21 @@ var Atlas = class extends import_obsidian13.ItemView {
     this.quickDock = root.createDiv({ cls: "ga-quick-dock" });
     this.status = root.createDiv({ cls: "ga-status" });
     if (this.battle) roundBar(this.plugin, map, root, (a) => this.focusActor(a));
-    else this.timeline(root);
+    else {
+      const timeline = this.timeline(root);
+      if (this.mobile) root.insertBefore(timeline, body);
+    }
+    if (this.mobile) {
+      const spacer = root.createDiv({ cls: "ga-navigation-spacer", attr: { "aria-hidden": "true" } });
+      const headerSpace = root.createDiv({ cls: "ga-header-spacer", attr: { "aria-hidden": "true" } });
+      root.prepend(headerSpace);
+      this.clearNavigation = avoidMobileNavigation(
+        root,
+        spacer,
+        headerSpace,
+        import_obsidian13.Platform.isPhone || !import_obsidian13.Platform.isTablet
+      );
+    }
     const loading = stage.createDiv({ cls: "ga-loading", text: tr("\u0417\u0430\u0433\u0440\u0443\u0437\u043A\u0430 \u043A\u0430\u0440\u0442\u044B\u2026") });
     image.onload = () => {
       if (stage !== this.stage || !stage.isConnected) return;
@@ -8438,6 +8472,7 @@ var Atlas = class extends import_obsidian13.ItemView {
       this.start = Math.floor(this.data.minute / this.span) * this.span;
       this.range();
     };
+    return bar;
   }
 };
 

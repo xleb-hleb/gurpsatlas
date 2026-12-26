@@ -88,10 +88,14 @@ export class Atlas extends ItemView {
   private clearTouch?: () => void
   private clearNavigation?: () => void
   private cancelTimeSlider?: () => void
+  private get mobile() {
+    return (
+      Platform.isMobile || Platform.isMobileApp || this.contentEl.ownerDocument.body.hasClass("is-mobile")
+    )
+  }
   private get touch() {
     return (
-      Platform.isMobile ||
-      !!this.contentEl.ownerDocument.defaultView?.matchMedia("(any-pointer: coarse)").matches
+      this.mobile || !!this.contentEl.ownerDocument.defaultView?.matchMedia("(any-pointer: coarse)").matches
     )
   }
   private undoMove?: HTMLButtonElement
@@ -309,7 +313,7 @@ export class Atlas extends ItemView {
     root.empty()
     root.addClass("ga-root")
     root.toggleClass("ga-touch", this.touch)
-    if (Platform.isMobile) this.clearNavigation = avoidMobileNavigation(root)
+    root.toggleClass("ga-mobile", this.mobile)
     const map = this.map
     for (const id of this.selected) if (!map?.actors.some((a) => a.id === id)) this.selected.delete(id)
     root.toggleClass("ga-battle", !!map && this.battle)
@@ -514,7 +518,21 @@ export class Atlas extends ItemView {
     this.quickDock = root.createDiv({ cls: "ga-quick-dock" })
     this.status = root.createDiv({ cls: "ga-status" })
     if (this.battle) roundBar(this.plugin, map, root, (a) => this.focusActor(a))
-    else this.timeline(root)
+    else {
+      const timeline = this.timeline(root)
+      if (this.mobile) root.insertBefore(timeline, body)
+    }
+    if (this.mobile) {
+      const spacer = root.createDiv({ cls: "ga-navigation-spacer", attr: { "aria-hidden": "true" } })
+      const headerSpace = root.createDiv({ cls: "ga-header-spacer", attr: { "aria-hidden": "true" } })
+      root.prepend(headerSpace)
+      this.clearNavigation = avoidMobileNavigation(
+        root,
+        spacer,
+        headerSpace,
+        Platform.isPhone || !Platform.isTablet
+      )
+    }
     const loading = stage.createDiv({ cls: "ga-loading", text: tr("Загрузка карты…") })
     image.onload = () => {
       if (stage !== this.stage || !stage.isConnected) return
@@ -1481,5 +1499,6 @@ export class Atlas extends ItemView {
       this.start = Math.floor(this.data.minute / this.span) * this.span
       this.range()
     }
+    return bar
   }
 }

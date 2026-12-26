@@ -1005,10 +1005,15 @@
   .ga-editor .ga-pages { height:41vh }
 }
 
-.view-content.ga-root.ga-touch {
-  box-sizing:border-box;
-  padding-bottom:var(--ga-navigation-inset,0px);
+.view-content.ga-root.ga-mobile { box-sizing:border-box; min-height:0 }
+.ga-mobile .ga-navigation-spacer {
+  flex:0 0 var(--ga-navigation-inset,calc(96px + env(safe-area-inset-bottom,0px)));
+  min-height:0;
+  pointer-events:none;
 }
+.ga-mobile .ga-header-spacer { flex:0 0 var(--ga-header-inset,0px); pointer-events:none; min-height:0 }
+.ga-mobile .ga-timeline { flex-shrink:0; border-bottom:1px solid var(--ga-line) }
+.ga-mobile .ga-status { flex-shrink:0 }
 .ga-track input[type=range] { touch-action:none }
 .ga-dice-dialog .ga-form { gap:12px }
 .ga-dice-dialog .ga-dice-input { font-size:clamp(20px,5vw,25px); font-weight:650; min-height:44px; font-variant-numeric:tabular-nums }

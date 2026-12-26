@@ -26,7 +26,7 @@ Install the same three files as on desktop. If the file manager hides `.obsidian
 - Drag empty space to pan. Pinch with two fingers in hand mode to zoom around their midpoint. You can also use **+** and **−**.
 - Hold the map, a token, a building or a pin for about half a second to open its menu. Hold empty space to add a token.
 - Tap **Select group** next to the combat switch, then tap tokens to add or remove them. Drag a selected token to move the group immediately, or hold the destination and choose **Move** to plan travel. Tap empty space to clear the selection.
-- Swipe the top toolbar sideways for more controls. In combat, collapse or expand the turn panel next to the group button. Swipe through the sheet editor tabs.
+- The time slider sits below the top toolbar on mobile. Swipe the toolbar sideways for more controls. In combat, collapse or expand the turn panel next to the group button. Swipe through the sheet editor tabs.
 - **Players → Player tab** opens the masked map in another tab on mobile. Show only that tab to players. It shares the GM vault and is not an access boundary.
 
 ## Run your first scene
