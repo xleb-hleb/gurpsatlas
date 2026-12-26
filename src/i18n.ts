@@ -9,6 +9,35 @@ export function locale() {
 }
 
 const english = {
+  Преимущества: "Advantages",
+  Недостатки: "Disadvantages",
+  "Загрузить портрет": "Upload portrait",
+  "Убрать выбранный файл": "Clear selected file",
+  "Файл будет скопирован в хранилище при сохранении.": "The file will be copied to the vault when you save.",
+  "Не удалось открыть изображение. Выберите другой файл.": "Unable to open image. Choose a different file.",
+  "Максимум очков": "Point budget",
+  Потрачено: "Spent",
+  Остаток: "Remaining",
+  "Расход очков": "Point breakdown",
+  "Цена в очках": "Point cost",
+  "Прочие расходы": "Other costs",
+  "Укажите целое число очков": "Enter a whole number of points",
+  "Не учтены записи без цены": "Excluded entries without a cost",
+  "Для шаблона взяты нижние границы диапазонов.": "Templates use the low end of each stat range.",
+  "Укажите цену со знаком минус для недостатка. Ноль означает бесплатную черту.":
+    "Enter a negative cost for a disadvantage. Enter zero for a free trait.",
+  "Базовая цена": "Base cost",
+  "За уровень": "Per level",
+  "Цены характеристик считаются до бонусов. Отключение черты или навыка не возвращает очки.":
+    "Stats are priced before bonuses. Disabling a trait or skill does not refund its points.",
+  "Включает покупки вне листа и поправки мастера. Для возврата очков укажите минус.":
+    "Includes purchases outside the sheet and GM adjustments. Use a negative number to refund points.",
+  "Загрузить цены из GMentor": "Fetch costs from GMentor",
+  "Добавлено цен": "Costs added",
+  "Заполнены недостающие цены и коэффициенты.": "Filled missing costs and multipliers.",
+  "Значение должно быть кратно 0,25": "Use increments of 0.25",
+  "Повышение уклонения стоит 15 очков за уровень, врождённая DR — 5. Броню задавайте модификатором снаряжения.":
+    "Enhanced Dodge costs 15 points per level and innate DR costs 5. Add armor as an equipment modifier.",
   "Выбор группы": "Select group",
   "Касайтесь жетонов, чтобы добавить или убрать их из группы":
     "Tap tokens to add or remove them from the group",

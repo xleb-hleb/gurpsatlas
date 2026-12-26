@@ -954,3 +954,53 @@
   .ga-touch .ga-fighters { flex:1 0 86px }
   .ga-touch .ga-instruments { padding:2px }
 }
+
+/* Character creation */
+.ga-portrait-picker {
+  grid-column:1/-1;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  min-width:0;
+}
+.ga-portrait-picker>div { display:grid; gap:6px; min-width:0; flex:1; overflow-wrap:anywhere }
+.ga-portrait-picker img { width:76px; height:88px; object-fit:cover; border-radius:9px; flex:none }
+.ga-portrait-picker .ga-hint:empty { display:none }
+.ga-budget {
+  min-width:0;
+  border-radius:9px;
+  border:1px solid var(--ga-line);
+  background:var(--background-secondary);
+  padding:8px 11px;
+  font-variant-numeric:tabular-nums;
+}
+.ga-editor>.ga-budget { grid-column:1/-1 }
+.ga-sheet .ga-budget { margin:7px 0 }
+.ga-budget summary { cursor:pointer; display:flex; gap:8px; align-items:center; list-style:none }
+.ga-budget summary::after { content:"⌄"; color:var(--text-muted); flex:none }
+.ga-budget[open] summary::after { transform:rotate(180deg) }
+.ga-budget-totals { flex:1; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px }
+.ga-budget-totals>span { display:flex; flex-direction:column; gap:2px }
+.ga-budget-totals small { color:var(--text-muted); font-size:12px; line-height:1.2; overflow-wrap:anywhere }
+.ga-budget-totals strong { font-size:16px; overflow-wrap:anywhere }
+.ga-budget-totals>span:last-of-type strong { color:var(--ga-green) }
+.ga-budget-totals>span.ga-over-budget:last-of-type strong { color:var(--text-error) }
+.ga-budget .ga-budget-warning { grid-column:1/-1; color:var(--text-warning); overflow-wrap:anywhere }
+.ga-budget-info { display:grid; gap:6px; margin-top:9px; font-size:12px; color:var(--text-muted) }
+.ga-editor .ga-budget-info { max-height:16vh; overflow:auto }
+.ga-budget-parts { display:flex; flex-wrap:wrap; gap:4px }
+.ga-budget-parts span { padding:3px 6px; background:var(--background-primary); color:var(--text-normal); border-radius:5px }
+.ga-priced-trait { border:1px solid var(--ga-line); border-radius:9px; padding:9px; min-width:0 }
+.ga-trait-cost { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; align-items:end; gap:8px; margin-top:6px }
+.ga-trait-cost strong { color:var(--ga-green); padding-bottom:6px; font-size:14px }
+.ga-editor .ga-trait-cost label { font-size:12px; color:var(--text-muted) }
+@container sheet (max-width:480px) {
+  .ga-sheet .ga-budget { padding:6px; grid-column:1/-1 }
+  .ga-sheet .ga-budget-totals small { font-size:11px }
+  .ga-sheet .ga-budget-totals strong { font-size:14px }
+}
+@media (max-width:530px) {
+  .ga-editor .ga-budget { padding:6px 9px }
+  .ga-portrait-picker img { width:58px; height:68px }
+  .ga-editor .ga-pages { height:41vh }
+}

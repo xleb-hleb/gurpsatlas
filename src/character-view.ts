@@ -1,3 +1,5 @@
+import { pointPanel } from "./points-ui"
+import { entryCost, traitCost } from "./points"
 import { tr, term, statName, itemLabel } from "./i18n.ts"
 import { folderControls } from "./folder-ui"
 import { layout, type Section } from "./folders"
@@ -163,11 +165,12 @@ class CharacterView {
     const details = head.createDiv({ cls: "ga-bio" })
     const title = details.createDiv({ cls: "ga-title" })
     title.createEl("strong", { text: s.name })
-    if (s.profile.Очки) title.createSpan({ text: s.profile.Очки + tr(" очк.") })
+
     const meta = [s.profile.Игрок, s.profile.Раса, s.profile.ТУ ? tr("ТУ ") + s.profile.ТУ : ""].filter(
       Boolean
     )
     if (meta.length) details.createDiv({ cls: "ga-subtle", text: meta.join(" · ") })
+    pointPanel(details)(s)
     const health = details.createDiv({ cls: "ga-pools" })
     for (const key of ["hp", "fp"] as const) {
       const pool = health.createDiv({ cls: "ga-pool ga-" + key })
@@ -301,6 +304,8 @@ class CharacterView {
       })
       info.createSpan({ text: name })
       const bonuses = this.effectText(name)
+      if (entry.cost !== undefined || entry.costFactors)
+        bonuses.push(tr("Цена в очках") + " " + entryCost(entry))
       const issue = this.low.warnings.find((w) => w.startsWith(entry.name + " — "))
       info.createEl("small", { text: [description, ...bonuses].join(" · ") })
       if (issue) info.createEl("small", { cls: "ga-problem", text: issue.slice(entry.name.length + 3) })
@@ -330,6 +335,8 @@ class CharacterView {
       const notes = this.sheet.effects
         .filter((e) => e.source === name)
         .map((e) => statName(e.target) + " " + signed(e.amount * (e.perLevel ? traitLevel(item) : 1)))
+      const cost = traits ? traitCost(item, this.sheet.traitPrices?.[i]) : undefined
+      if (cost !== undefined) notes.push(cost + tr(" очк."))
       if (!showAll && !this.includes(item, ...notes)) return
       const active = !item.startsWith(inactive)
       const row = box.createDiv({ cls: "ga-sheet-row" })
@@ -355,7 +362,8 @@ class CharacterView {
       if (notes.length) info.createEl("small", { text: notes.join(" · ") })
       info.onclick = () => this.connections(name)
       info.title = tr("Показать связи · ") + name
-      if (notes.length) button(row, tr("Связи · ") + name, "git-branch", () => this.connections(name), true)
+      if (notes.length > (cost === undefined ? 0 : 1))
+        button(row, tr("Связи · ") + name, "git-branch", () => this.connections(name), true)
     })
     this.restore(list, title)
   }
@@ -399,7 +407,7 @@ class CharacterView {
     for (const [key, value] of Object.entries(this.sheet.profile)) {
       if (!value) continue
       const row = list.createDiv({ cls: "ga-profile-field" })
-      row.createSpan({ text: term(key) })
+      row.createSpan({ text: key === "Очки" ? tr("Максимум очков") : term(key) })
       row.createEl("strong", { text: value })
     }
     const link = this.source.match(/\[(?:Открыть в GMentor|Open in GMentor)\]\((https:\/\/[^)\s]+)\)/)

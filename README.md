@@ -45,6 +45,16 @@ Install the same three files as on desktop. If the file manager hides `.obsidian
 - Sidebar folders correspond to vault directories. Create them under **Characters** and rename them in the Obsidian file explorer. The **…** menu lets you move sheets or delete them using your Obsidian file deletion preference. Portraits and existing tokens remain.
 - Set folder colours with the palette button in the sidebar or the **…** menu inside a sheet. Pick a preset, a custom colour or **No color** to clear it.
 
+### Portraits and point budget
+
+Select an image in the vault or choose **Upload portrait** on a sheet or token. The preview is local. Saving copies the image to the vault using Obsidian’s attachment settings. Replacing a portrait keeps the previous file.
+
+Set **Point budget** on the Character tab. Open the totals in the editor or on the sheet to see costs and missing prices. The calculator uses [GURPS Fourth Edition attribute costs](https://www.sjgames.com/gurps/resources/4eupdate.pdf), before bonuses. Equipment and current HP/FP do not change the budget. Direct DR represents innate protection. Use equipment modifiers for armor.
+
+- Trained skills, spells and techniques use their invested points. Enter a manual cost for fixed levels or references. Ordinary attack rolls are free unless you set a cost.
+- Enter base and per-level costs for traits. Use negative values for disadvantages and zero for free traits. Disabling an effect retains its purchase cost. Templates use the low end of stat ranges.
+- For an existing linked sheet, **Traits → Fetch costs from GMentor** requests the source sheet and fills missing prices and skill cost factors. Check unusual packages or house rules and use **Other costs** for adjustments. An **≈** marks a subtotal with missing prices.
+
 ## Quick actions and factions
 
 - Select a token on the map or in combat and click **Quick actions**. Pin up to three sheet checks, damage rolls or custom actions such as Parry 12. Click a button to roll using the token’s current stats. Use the pin to change a slot or set it to **Empty**. Saved encounters carry these bindings over to new tokens.
@@ -96,7 +106,7 @@ The importer supports modern `.skl`, `.adq`, `.eqp`, `.spl` files and sections o
 ## Data and privacy
 
 - Core features work offline without an account or payment. The plugin collects no telemetry. Campaign data, notes, images and library entries stay in the vault.
-- Only a GMentor sheet or library import makes an HTTPS request to the service specified by your link (`mentor.gurps.ru`, `gurps.gmentor.ru`, `gmentor.ru` or `www.gmentor.ru`). The request includes the character ID. Imported sheets include a link to the original character. Check that link before sharing the note.
+- Only a GMentor sheet import, library import from GMentor or explicit request for prices makes an HTTPS request to the service specified by your link (`mentor.gurps.ru`, `gurps.gmentor.ru`, `gmentor.ru` or `www.gmentor.ru`). The request includes the character ID. Imported sheets include a link to the original character. Check that link before sharing the note.
 - The file picker reads map images and GCS or JSON files you select outside the vault. Imported images are copied into `Maps`. GCS entries become a local collection. The plugin does not upload vault contents to GMentor.
 - Location links include the vault name, map ID and coordinates.
 

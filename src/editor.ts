@@ -1,10 +1,13 @@
+import { traitCost, validateCosts } from "./points"
+import { portraitPicker } from "./portrait"
+import { pointPanel } from "./points-ui"
 import { uid } from "./uid.ts"
 import { locale, tr, term, statName, itemLabel } from "./i18n.ts"
 import { library } from "./library"
 import { editorTree } from "./folder-ui"
 import { dropIndex } from "./folders"
 import { activeName, enabledName, inactive, requirementLabel, training, traitName } from "./rules.ts"
-import { Notice, TFile } from "obsidian"
+import { Notice, TFile, requestUrl } from "obsidian"
 import type GurpsAtlas from "./main"
 import {
   attributes,
@@ -16,8 +19,8 @@ import {
   type Entry,
   type Sheet
 } from "./sheet"
-import { Dialog, asNumber, button, select, imageChoices } from "./ui"
-import { sheetText } from "./mentor"
+import { Dialog, asNumber, button, select, asyncAction } from "./ui"
+import { sheetText, mentorUrl, parseMentor, fillMissingPrices } from "./mentor"
 
 export function field(
   parent: HTMLElement,
@@ -44,9 +47,15 @@ function lines(
   items: string[],
   label: string,
   sheet: Sheet,
-  refresh: () => void
+  refresh: () => void,
+  source?: string
 ) {
   const key = items === sheet.traits ? "Черты" : "Снаряжение"
+  if (key === "Черты")
+    parent.createDiv({
+      cls: "ga-hint",
+      text: tr("Укажите цену со знаком минус для недостатка. Ноль означает бесплатную черту.")
+    })
   const draw = editorTree(plugin.app, sheet, key, parent, () => {
     render()
     refresh()
@@ -56,7 +65,8 @@ function lines(
     list.empty()
     draw()(list, items.length, (box, i) => {
       const value = items[i]
-      const row = box.createDiv({ cls: "ga-line" })
+      const wrapper = key === "Черты" ? box.createDiv({ cls: "ga-priced-trait" }) : box
+      const row = wrapper.createDiv({ cls: "ga-line" })
       const enabled = row.createEl("input", {
         type: "checkbox",
         attr: { "aria-label": tr("Учитывать при расчёте") }
@@ -67,6 +77,31 @@ function lines(
       }
       const original = traitName(value)
       const input = field(row, "", itemLabel(activeName(value)), update, label)
+      if (key === "Черты") {
+        const cost = wrapper.createDiv({ cls: "ga-trait-cost" })
+        const price = sheet.traitPrices?.[i]
+        const change = () => {
+          const next =
+            base.value.trim() || per.value.trim()
+              ? {
+                  roundDown: price?.roundDown,
+                  base: Number(base.value.replace(",", ".")),
+                  perLevel: Number(per.value.replace(",", "."))
+                }
+              : null
+          ;(sheet.traitPrices ??= [])[i] = next
+          display()
+        }
+        const base = field(cost, tr("Базовая цена"), price ? String(price.base) : "", change, "±0")
+        const per = field(cost, tr("За уровень"), price?.perLevel ? String(price.perLevel) : "", change, "±0")
+        const result = cost.createEl("strong")
+        function display() {
+          const n = traitCost(items[i], sheet.traitPrices?.[i])
+          result.setText(n === undefined || !Number.isFinite(n) ? "—" : n + tr(" очк."))
+        }
+        input.addEventListener("input", display)
+        display()
+      }
       enabled.onchange = () => {
         update(input.value.trim())
         refresh()
@@ -101,6 +136,29 @@ function lines(
     })
   }
   render()
+  if (source && key === "Черты") {
+    const update = button(
+      parent,
+      tr("Загрузить цены из GMentor"),
+      "download",
+      asyncAction(async () => {
+        update.disabled = true
+        try {
+          const response = await requestUrl({ url: mentorUrl(source).data, throw: false })
+          if (response.status !== 200) throw Error(tr("GMentor вернул код ") + response.status)
+          const added = fillMissingPrices(sheet, parseMentor(response.text).sheet)
+          render()
+          refresh()
+          new Notice(
+            tr("Добавлено цен") + " · " + added + ". " + tr("Заполнены недостающие цены и коэффициенты.")
+          )
+        } finally {
+          update.disabled = false
+        }
+      })
+    )
+    parent.prepend(update)
+  }
   button(parent, tr("Библиотека"), "library", () =>
     library(plugin, sheet, items === sheet.traits ? "Черты" : "Снаряжение", () => {
       render()
@@ -110,6 +168,7 @@ function lines(
   button(parent, tr("Добавить"), "plus", () => {
     items.push("")
     render()
+    refresh()
     list.lastElementChild?.querySelector<HTMLInputElement>("input[type=text]")?.focus()
   })
 }
@@ -265,6 +324,7 @@ function entries(
         rule ? "trained" : entry.value.startsWith("@") ? "related" : "fixed"
       )
       mode.onchange = () => {
+        if (mode.value === "trained") delete entry.cost
         entry.value =
           mode.value === "trained"
             ? "DX/A@2"
@@ -286,6 +346,8 @@ function entries(
         points.title = tr("Вложенные очки")
         attr.onchange = difficulty.onchange = set
         settings.createSpan({ text: tr("очк.") })
+        if (entry.costFactors)
+          settings.createSpan({ text: "× " + entry.costFactors.join(" × "), cls: "ga-hint" })
       } else {
         field(
           settings,
@@ -294,6 +356,17 @@ function entries(
           (v) => (entry.value = v),
           entry.value.startsWith("@") ? tr("@Акробатика-2") : tr("12 или DX+1")
         )
+      }
+      if (!rule) {
+        const price = field(
+          settings,
+          "",
+          String(entry.cost ?? ""),
+          (v) => (entry.cost = v ? Number(v) : undefined),
+          tr("Цена в очках")
+        )
+        price.title = tr("Цена в очках")
+        price.inputMode = "numeric"
       }
       if (attack || entry.damage) field(settings, "", entry.damage, (v) => (entry.damage = v), tr("Урон"))
       if (entry.defaults?.length)
@@ -426,14 +499,26 @@ export async function editSheet(plugin: GurpsAtlas, file?: TFile, initial = "П�
       : null
     if (location) location.title = tr("Папка для нового листа")
     field(top, tr("Имя"), sheet.name, (v) => (sheet.name = v))
-    const portraitLabel = top.createEl("label")
-    portraitLabel.createSpan({ text: tr("Портрет") })
     const previous = file ? plugin.portraitPath(file) : ""
-    const portrait = select(portraitLabel, [["", tr("Без портрета")], ...imageChoices(plugin.app)], previous)
-    if (previous && !portrait.value)
-      portrait.createEl("option", { value: previous, text: previous }).selected = true
+    const portrait = portraitPicker(plugin.app, top, previous)
+    const max = field(
+      top,
+      tr("Максимум очков"),
+      sheet.profile.Очки ?? "",
+      (v) => (sheet.profile.Очки = v),
+      "150"
+    )
+    max.inputMode = "numeric"
+    const adjustment = field(
+      top,
+      tr("Прочие расходы"),
+      String(sheet.adjustment ?? ""),
+      (v) => (sheet.adjustment = v ? Number(v) : undefined),
+      "±0"
+    )
+    adjustment.title = tr("Включает покупки вне листа и поправки мастера. Для возврата очков укажите минус.")
     for (const key of profileKeys)
-      field(top, term(key), sheet.profile[key] ?? "", (v) => (sheet.profile[key] = v))
+      if (key !== "Очки") field(top, term(key), sheet.profile[key] ?? "", (v) => (sheet.profile[key] = v))
     const stats = tab("Параметры")
     stats.createDiv({
       cls: "ga-hint",
@@ -470,10 +555,12 @@ export async function editSheet(plugin: GurpsAtlas, file?: TFile, initial = "П�
     }
     current.HP = field(grid, tr("Текущие HP"), sheet.hp, (v) => (sheet.hp = v), tr("Максимум"))
     current.FP = field(grid, tr("Текущие FP"), sheet.fp, (v) => (sheet.fp = v), tr("Максимум"))
+    const showPoints = pointPanel(dialog.form)
     const summary = dialog.form.createDiv({ cls: "ga-summary" })
     const warnings = dialog.form.createDiv({ cls: "ga-warnings" })
     const preview = () => {
       try {
+        showPoints(sheet)
         const sample = instantiate(sheet, () => 0)
         const high = instantiate(sheet, () => 1 - Number.EPSILON)
         const value = (k: string) =>
@@ -505,7 +592,8 @@ export async function editSheet(plugin: GurpsAtlas, file?: TFile, initial = "П�
       })
       entries(plugin, page, sheet.lists[group], sheet, group === "Атаки", preview)
     }
-    lines(plugin, tab("Черты"), sheet.traits, tr("Черта · ур. 1"), sheet, preview)
+    const source = original.match(/\[(?:Открыть в GMentor|Open in GMentor)\]\((https:\/\/[^)\s]+)\)/)?.[1]
+    lines(plugin, tab("Черты"), sheet.traits, tr("Черта · ур. 1"), sheet, preview, source)
     lines(plugin, tab("Снаряжение"), sheet.gear, tr("Предмет и количество"), sheet, preview)
     const effects = tab("Модификаторы", () => effectsPanel(plugin, effects, sheet, preview))
     preview()
@@ -521,6 +609,7 @@ export async function editSheet(plugin: GurpsAtlas, file?: TFile, initial = "П�
             throw Error(term(group) + tr(" — заполните название и уровень каждой строки"))
         }
       }
+      validateCosts(sheet)
       sheet.notes = notes.value
       if ([...sheet.traits, ...sheet.gear].some((t) => !traitName(t)))
         throw Error(tr("Заполните или удалите пустые строки черт и снаряжения"))
@@ -529,26 +618,27 @@ export async function editSheet(plugin: GurpsAtlas, file?: TFile, initial = "П�
       instantiate(sheet, () => 0)
       instantiate(sheet, () => 1 - Number.EPSILON)
       if (file) {
-        await vault.process(file, (text) => {
-          if (text !== original)
-            throw Error(tr("Заметка изменилась. Откройте редактор заново, чтобы сохранить внешние правки."))
-          const updated = parsed.write(sheet)
-          if (previous === portrait.value) return updated
-          const newline = updated.includes("\r\n") ? "\r\n" : "\n"
-          const prop = portrait.value ? "gurps-portrait: " + JSON.stringify(portrait.value) + newline : ""
-          const embed = portrait.value ? "![[" + portrait.value + "|200]]" + newline + newline : ""
-          const cleaned = previous ? updated.replace("![[" + previous + "|200]]" + newline, "") : updated
-          return cleaned
-            .replace(/^gurps-portrait:[^\n]*\n/m, "")
-            .replace(/^---\r?\n/, (start) => start + prop)
-            .replace(/^# [^\n]*\n(?:\r?\n)?/m, (title) => title + embed)
-        })
+        await portrait(file.path, (portraitPath) =>
+          vault.process(file, (text) => {
+            if (text !== original)
+              throw Error(tr("Заметка изменилась. Откройте редактор заново, чтобы сохранить внешние правки."))
+            const updated = parsed.write(sheet)
+            if (previous === portraitPath) return updated
+            const newline = updated.includes("\r\n") ? "\r\n" : "\n"
+            const prop = portraitPath ? "gurps-portrait: " + JSON.stringify(portraitPath) + newline : ""
+            const embed = portraitPath ? "![[" + portraitPath + "|200]]" + newline + newline : ""
+            const cleaned = previous ? updated.replace("![[" + previous + "|200]]" + newline, "") : updated
+            return cleaned
+              .replace(/^gurps-portrait:[^\n]*\n/m, "")
+              .replace(/^---\r?\n/, (start) => start + prop)
+              .replace(/^# [^\n]*\n(?:\r?\n)?/m, (title) => title + embed)
+          })
+        )
         new Notice(tr("Лист сохранён"))
       } else {
         const path = await plugin.sheetPath(sheet.name, location?.value)
-        const saved = await vault.create(
-          path + ".md",
-          sheetText(sheet.name, uid(), newBody(sheet), "", portrait.value)
+        const saved = await portrait(path + ".md", (portraitPath) =>
+          vault.create(path + ".md", sheetText(sheet.name, uid(), newBody(sheet), "", portraitPath))
         )
         await plugin.openNote(saved.path, "tab")
       }

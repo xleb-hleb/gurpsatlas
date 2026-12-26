@@ -85,5 +85,6 @@ export function fileUnder(s: Sheet, key: Section, index: number, parts: string[]
 }
 
 export function dropIndex(s: Sheet, key: Section, i: number) {
+  if (key === "Черты") s.traitPrices?.splice(i, 1)
   s.organization?.[key]?.slots.splice(i, 1)
 }

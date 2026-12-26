@@ -1,7 +1,7 @@
 {
   "id": "gurps-atlas",
   "name": "GURPS Atlas",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "minAppVersion": "1.8.0",
   "description": "Run GURPS campaigns with character sheets, interactive maps, turn tracking, dice rolls, faction history and a shared timeline.",
   "author": "xleb-hleb",

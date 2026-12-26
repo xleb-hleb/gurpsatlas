@@ -1,12 +1,13 @@
 import { tr } from "./i18n.ts"
 import { record, listOf, strings, effect, isEntry } from "./validation.ts"
-import { groups, type Entry, type Group, type Sheet } from "./sheet.ts"
+import { groups, isPrice, type TraitPrice, type Entry, type Group, type Sheet } from "./sheet.ts"
 import { fileUnder, pathTo } from "./folders.ts"
 import { activeName, traitName, training, type Effect } from "./rules.ts"
 
 export type Category = Group | "Черты" | "Снаряжение"
 export type RecordItem = {
   category: Category
+  price?: TraitPrice
   item: Entry | string
   folders: string[]
   effects?: Effect[]
@@ -24,7 +25,13 @@ export function snapshot(s: Sheet) {
       const folders = (tree && pathTo(tree, tree.slots[i])) || []
       const effects =
         typeof item === "string" ? s.effects.filter((e) => e.source === traitName(item)) : undefined
-      rows.push({ category, item, folders, effects })
+      rows.push({
+        category,
+        item,
+        folders,
+        effects,
+        price: category === "Черты" ? (s.traitPrices?.[i] ?? undefined) : undefined
+      })
     })
   }
   return rows
@@ -37,6 +44,7 @@ export function addRecord(s: Sheet, r: RecordItem) {
     const list = category === "Черты" ? s.traits : s.gear
     if (list.some((x) => traitName(x) === traitName(item))) throw Error(tr("Уже есть в листе"))
     fileUnder(s, category, list.length, folders)
+    if (category === "Черты" && r.price) (s.traitPrices ??= [])[list.length] = { ...r.price }
     list.push(item)
     if (r.effects) s.effects.push(...structuredClone(r.effects))
   } else {
@@ -124,7 +132,19 @@ export function gcs(source: string) {
         }
         item = { name, value, damage: "", defaults, technique }
       }
-      rows.push({ category, item, folders, info })
+      let price: TraitPrice | undefined
+      if (category === "Черты") {
+        if (record(entry.calc) && Number.isFinite(entry.calc.points)) {
+          price = { base: Number(entry.calc.points), perLevel: 0 }
+        } else if (
+          (entry.base_points !== undefined || entry.points_per_level !== undefined) &&
+          (!Array.isArray(entry.modifiers) || !entry.modifiers.some((m) => record(m) && !m.disabled))
+        ) {
+          const raw = { base: Number(entry.base_points ?? 0), perLevel: Number(entry.points_per_level ?? 0) }
+          if (isPrice(raw)) price = raw
+        }
+      }
+      rows.push({ category, item, folders, info, price })
     }
   }
   for (const [type, category] of [
@@ -158,6 +178,7 @@ function isRecordItem(v: unknown): v is RecordItem {
     !record(v) ||
     !categories.some((category) => v.category === category) ||
     !strings(v.folders) ||
+    (v.price !== undefined && !isPrice(v.price)) ||
     (v.info !== undefined && typeof v.info !== "string") ||
     (v.effects !== undefined && !listOf(v.effects, effect))
   )

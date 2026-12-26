@@ -42,7 +42,10 @@ export const profileKeys = [
   "Описание"
 ]
 export type Group = (typeof groups)[number]
+export type TraitPrice = { base: number; perLevel: number; roundDown?: boolean }
 export type Sheet = {
+  traitPrices?: (TraitPrice | null)[]
+  adjustment?: number
   organization?: Organization
   name: string
   profile: Record<string, string>
@@ -101,9 +104,8 @@ export function bounds(text: string) {
   return { min: +m[1], max: +(m[2] ?? m[1]) }
 }
 
-export function instantiate(sheet: Sheet, random = Math.random): Instance {
+export function attributeValues(sheet: Sheet, random: () => number, bonuses = new Map<string, number>()) {
   const stats: Record<string, number> = {}
-  const bonuses = modifiers(sheet.traits, sheet.gear, sheet.effects)
   function value(input: string, field: string) {
     const s = input.replace(/\s/g, "").replace(",", ".")
     const relative = s.match(/^(ST|DX|IQ|HT|WILL|PER|HP|FP)([+-]\d+)?$/i)
@@ -132,6 +134,11 @@ export function instantiate(sheet: Sheet, random = Math.random): Instance {
   take("Ход", Math.floor(stats.Скорость))
   take("Уклонение", Math.floor(stats.Скорость) + 3)
   take("DR", 0)
+  return { stats, value }
+}
+export function instantiate(sheet: Sheet, random = Math.random): Instance {
+  const bonuses = modifiers(sheet.traits, sheet.gear, sheet.effects)
+  const { stats, value } = attributeValues(sheet, random, bonuses)
   if (stats.HP < 1 || stats.FP < 0) throw Error(tr("Минимум HP — 1, FP — 0"))
   const entries = groups.flatMap((group) => sheet.lists[group])
   for (const row of entries) if (row.damage) damageDice(row.damage)
@@ -172,6 +179,8 @@ const known = ["Характеристики", ...groups, "Черты", "Сна�
 
 type Formula = { raw: string; display: string }
 type Rules = {
+  prices?: { name: string; price: TraitPrice | null }[]
+  adjustment?: number
   organization?: Organization
   stats: Record<string, Formula>
   rows: Partial<Record<Group, (Formula & Entry)[]>>
@@ -181,9 +190,24 @@ function formula(v: unknown): v is Formula {
   return record(v) && typeof v.raw === "string" && typeof v.display === "string"
 }
 
+export function isPrice(v: unknown): v is TraitPrice {
+  return (
+    record(v) &&
+    Number.isFinite(v.base) &&
+    Number.isFinite(v.perLevel) &&
+    (v.roundDown === undefined || typeof v.roundDown === "boolean")
+  )
+}
 function validRules(v: unknown): v is Rules {
   if (
     !record(v) ||
+    (v.adjustment !== undefined && !Number.isSafeInteger(v.adjustment)) ||
+    (v.prices !== undefined &&
+      (!Array.isArray(v.prices) ||
+        !v.prices.every(
+          (item: unknown) =>
+            record(item) && typeof item.name === "string" && (item.price === null || isPrice(item.price))
+        ))) ||
     !record(v.stats) ||
     !Object.values(v.stats).every(formula) ||
     !record(v.rows) ||
@@ -344,6 +368,16 @@ function readFields(text: string, fallback: string) {
   if ((fence && checks) || frontmatter) throw Error(tr("Сначала закройте блок кода или свойства в заметке"))
   if (rules) {
     sheet.effects = rules.effects
+    if (rules.adjustment !== undefined) sheet.adjustment = rules.adjustment
+    if (rules.prices) {
+      const byName = new Map<string, (TraitPrice | null)[]>()
+      for (const { name, price } of rules.prices) {
+        const prices = byName.get(name) ?? []
+        prices.push(price)
+        byName.set(name, prices)
+      }
+      sheet.traitPrices = sheet.traits.map((t) => byName.get(traitName(t))?.shift() ?? null)
+    }
     if (rules.organization) {
       sheet.organization = rules.organization
       syncFolders(sheet, false)
@@ -361,6 +395,8 @@ function readFields(text: string, fallback: string) {
         const row = saved.splice(index, 1)[0]
         Object.assign(entry, {
           value: row.raw,
+          cost: row.cost,
+          costFactors: row.costFactors,
           defaults: row.defaults,
           technique: row.technique,
           requires: row.requires
@@ -418,6 +454,9 @@ function format(original: Sheet, otherStats: string[] = []) {
   const display = (lo: number, hi: number) => (lo === hi ? String(lo) : lo + "–" + hi)
   syncFolders(sheet, true)
   const rules: Rules = { organization: sheet.organization, effects: sheet.effects, stats: {}, rows: {} }
+  if (sheet.adjustment) rules.adjustment = sheet.adjustment
+  if (sheet.traitPrices?.some(Boolean))
+    rules.prices = sheet.traits.map((t, i) => ({ name: traitName(t), price: sheet.traitPrices?.[i] ?? null }))
   for (const key of attributes) {
     const raw = sheet.stats[key] ?? ""
     const shown = display(low.stats[key], high.stats[key])
@@ -434,7 +473,7 @@ function format(original: Sheet, otherStats: string[] = []) {
   for (const group of groups) {
     for (const row of sheet.lists[group]) {
       const shown = display(+low.rolls[index].value, +high.rolls[index].value)
-      if (shown !== row.value || row.requires || row.defaults)
+      if (shown !== row.value || row.requires || row.defaults || row.cost !== undefined || row.costFactors)
         (rules.rows[group] ??= []).push({ ...row, raw: row.value, display: shown })
       row.value = shown
       index++

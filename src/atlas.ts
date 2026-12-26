@@ -1,3 +1,4 @@
+import { portraitPicker } from "./portrait"
 import { uid } from "./uid.ts"
 import { touchMap, touchSlop } from "./touch"
 import { configureActions, quickBar } from "./quick-ui"
@@ -35,7 +36,7 @@ import {
 import { editSheet, sheetPicker } from "./editor"
 import { instanceDialog, templateFor } from "./board"
 import { instantiate } from "./sheet"
-import { button, confirmAction, Dialog, asNumber, select, imageChoices, type Choice } from "./ui"
+import { button, confirmAction, Dialog, asNumber, select, type Choice } from "./ui"
 
 export const VIEW = "gurps-atlas"
 const kinds: Choice[] = [
@@ -855,11 +856,7 @@ export class Atlas extends ItemView {
       [["", tr("Без привязки")], ...this.notes()],
       actor && this.plugin.resolve(actor)?.path
     )
-    const portrait = dialog.pick(
-      tr("Портрет"),
-      [["", tr("Из листа или значок типа")], ...imageChoices(this.app)],
-      actor?.portrait
-    )
+    const portrait = portraitPicker(this.app, dialog.form, actor?.portrait, tr("Из листа или значок типа"))
     const size = dialog.pick(
       tr("Диаметр жетона"),
       [
@@ -889,47 +886,49 @@ export class Atlas extends ItemView {
       const note = this.app.vault.getFileByPath(file.value)
       const title = name.value.trim() || note?.basename
       if (!title) throw Error(tr("Укажите имя или выберите заметку"))
-      const fields = {
-        name: title,
-        kind: kind.value as Actor["kind"],
-        file: file.value,
-        portrait: portrait.value,
-        size: Number(size.value),
-        secret: hidden.value === "yes",
-        sheetId: note ? this.plugin.sheetId(note) : ""
-      }
-      if (actor) {
-        if (previous !== file.value || !actor.instance) {
+      await portrait(file.value, async (portraitPath) => {
+        const fields = {
+          name: title,
+          kind: kind.value as Actor["kind"],
+          file: file.value,
+          portrait: portraitPath,
+          size: Number(size.value),
+          secret: hidden.value === "yes",
+          sheetId: note ? this.plugin.sheetId(note) : ""
+        }
+        if (actor) {
+          if (previous !== file.value || !actor.instance) {
+            const sheet = await templateFor(this.plugin, fields.file)
+            actor.instance = sheet ? instantiate(sheet) : undefined
+          }
+          if (previous !== file.value) delete actor.quick
+          Object.assign(actor, fields)
+        } else {
+          const n = count ? asNumber(count, 1, 100) : 1
+          const columns = Math.ceil(Math.sqrt(n))
+          const spacing = Math.max(24, tokenDiameter(this.width / (map.widthKm * 1000)) * +size.value)
+          const dx = Math.min(spacing / this.width, 0.85 / columns)
+          const dy = Math.min((spacing * this.aspect) / this.width, 0.85 / columns)
+          const x = Math.min(origin.x, 1 - (columns - 1) * dx)
+          const y = Math.min(origin.y, 1 - (Math.ceil(n / columns) - 1) * dy)
+          const created: Actor[] = []
           const sheet = await templateFor(this.plugin, fields.file)
-          actor.instance = sheet ? instantiate(sheet) : undefined
+          for (let i = 0; i < n; i++) {
+            const point = { x: x + (i % columns) * dx, y: y + Math.floor(i / columns) * dy }
+            const instance = sheet ? instantiate(sheet) : undefined
+            created.push({
+              ...fields,
+              name: n === 1 ? title : title + " " + (i + 1),
+              origin: map.sight?.snap ? snap(point, map.widthKm, this.aspect) : point,
+              id: uid(),
+              legs: [],
+              instance
+            })
+          }
+          map.actors.push(...created)
+          this.selected = new Set(created.map((a) => a.id))
         }
-        if (previous !== file.value) delete actor.quick
-        Object.assign(actor, fields)
-      } else {
-        const n = count ? asNumber(count, 1, 100) : 1
-        const columns = Math.ceil(Math.sqrt(n))
-        const spacing = Math.max(24, tokenDiameter(this.width / (map.widthKm * 1000)) * +size.value)
-        const dx = Math.min(spacing / this.width, 0.85 / columns)
-        const dy = Math.min((spacing * this.aspect) / this.width, 0.85 / columns)
-        const x = Math.min(origin.x, 1 - (columns - 1) * dx)
-        const y = Math.min(origin.y, 1 - (Math.ceil(n / columns) - 1) * dy)
-        const created: Actor[] = []
-        const sheet = await templateFor(this.plugin, fields.file)
-        for (let i = 0; i < n; i++) {
-          const point = { x: x + (i % columns) * dx, y: y + Math.floor(i / columns) * dy }
-          const instance = sheet ? instantiate(sheet) : undefined
-          created.push({
-            ...fields,
-            name: n === 1 ? title : title + " " + (i + 1),
-            origin: map.sight?.snap ? snap(point, map.widthKm, this.aspect) : point,
-            id: uid(),
-            legs: [],
-            instance
-          })
-        }
-        map.actors.push(...created)
-        this.selected = new Set(created.map((a) => a.id))
-      }
+      })
       this.changed()
     })
   }

@@ -39,6 +39,8 @@ export function isEntry(v: unknown): v is Entry {
     typeof v.name === "string" &&
     typeof v.value === "string" &&
     typeof v.damage === "string" &&
+    (v.costFactors === undefined || (Array.isArray(v.costFactors) && v.costFactors.every(Number.isFinite))) &&
+    (v.cost === undefined || Number.isSafeInteger(v.cost)) &&
     (v.technique === undefined || typeof v.technique === "boolean") &&
     (v.defaults === undefined ||
       (Array.isArray(v.defaults) &&

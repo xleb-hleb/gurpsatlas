@@ -46,6 +46,31 @@ function locale() {
   return language;
 }
 var english = {
+  \u041F\u0440\u0435\u0438\u043C\u0443\u0449\u0435\u0441\u0442\u0432\u0430: "Advantages",
+  \u041D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043A\u0438: "Disadvantages",
+  "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u043F\u043E\u0440\u0442\u0440\u0435\u0442": "Upload portrait",
+  "\u0423\u0431\u0440\u0430\u0442\u044C \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u044B\u0439 \u0444\u0430\u0439\u043B": "Clear selected file",
+  "\u0424\u0430\u0439\u043B \u0431\u0443\u0434\u0435\u0442 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D \u0432 \u0445\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0435 \u043F\u0440\u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u0438.": "The file will be copied to the vault when you save.",
+  "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435. \u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0440\u0443\u0433\u043E\u0439 \u0444\u0430\u0439\u043B.": "Unable to open image. Choose a different file.",
+  "\u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C \u043E\u0447\u043A\u043E\u0432": "Point budget",
+  \u041F\u043E\u0442\u0440\u0430\u0447\u0435\u043D\u043E: "Spent",
+  \u041E\u0441\u0442\u0430\u0442\u043E\u043A: "Remaining",
+  "\u0420\u0430\u0441\u0445\u043E\u0434 \u043E\u0447\u043A\u043E\u0432": "Point breakdown",
+  "\u0426\u0435\u043D\u0430 \u0432 \u043E\u0447\u043A\u0430\u0445": "Point cost",
+  "\u041F\u0440\u043E\u0447\u0438\u0435 \u0440\u0430\u0441\u0445\u043E\u0434\u044B": "Other costs",
+  "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0446\u0435\u043B\u043E\u0435 \u0447\u0438\u0441\u043B\u043E \u043E\u0447\u043A\u043E\u0432": "Enter a whole number of points",
+  "\u041D\u0435 \u0443\u0447\u0442\u0435\u043D\u044B \u0437\u0430\u043F\u0438\u0441\u0438 \u0431\u0435\u0437 \u0446\u0435\u043D\u044B": "Excluded entries without a cost",
+  "\u0414\u043B\u044F \u0448\u0430\u0431\u043B\u043E\u043D\u0430 \u0432\u0437\u044F\u0442\u044B \u043D\u0438\u0436\u043D\u0438\u0435 \u0433\u0440\u0430\u043D\u0438\u0446\u044B \u0434\u0438\u0430\u043F\u0430\u0437\u043E\u043D\u043E\u0432.": "Templates use the low end of each stat range.",
+  "\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0446\u0435\u043D\u0443 \u0441\u043E \u0437\u043D\u0430\u043A\u043E\u043C \u043C\u0438\u043D\u0443\u0441 \u0434\u043B\u044F \u043D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043A\u0430. \u041D\u043E\u043B\u044C \u043E\u0437\u043D\u0430\u0447\u0430\u0435\u0442 \u0431\u0435\u0441\u043F\u043B\u0430\u0442\u043D\u0443\u044E \u0447\u0435\u0440\u0442\u0443.": "Enter a negative cost for a disadvantage. Enter zero for a free trait.",
+  "\u0411\u0430\u0437\u043E\u0432\u0430\u044F \u0446\u0435\u043D\u0430": "Base cost",
+  "\u0417\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C": "Per level",
+  "\u0426\u0435\u043D\u044B \u0445\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A \u0441\u0447\u0438\u0442\u0430\u044E\u0442\u0441\u044F \u0434\u043E \u0431\u043E\u043D\u0443\u0441\u043E\u0432. \u041E\u0442\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435 \u0447\u0435\u0440\u0442\u044B \u0438\u043B\u0438 \u043D\u0430\u0432\u044B\u043A\u0430 \u043D\u0435 \u0432\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u0442 \u043E\u0447\u043A\u0438.": "Stats are priced before bonuses. Disabling a trait or skill does not refund its points.",
+  "\u0412\u043A\u043B\u044E\u0447\u0430\u0435\u0442 \u043F\u043E\u043A\u0443\u043F\u043A\u0438 \u0432\u043D\u0435 \u043B\u0438\u0441\u0442\u0430 \u0438 \u043F\u043E\u043F\u0440\u0430\u0432\u043A\u0438 \u043C\u0430\u0441\u0442\u0435\u0440\u0430. \u0414\u043B\u044F \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430 \u043E\u0447\u043A\u043E\u0432 \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u043C\u0438\u043D\u0443\u0441.": "Includes purchases outside the sheet and GM adjustments. Use a negative number to refund points.",
+  "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0446\u0435\u043D\u044B \u0438\u0437 GMentor": "Fetch costs from GMentor",
+  "\u0414\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u043E \u0446\u0435\u043D": "Costs added",
+  "\u0417\u0430\u043F\u043E\u043B\u043D\u0435\u043D\u044B \u043D\u0435\u0434\u043E\u0441\u0442\u0430\u044E\u0449\u0438\u0435 \u0446\u0435\u043D\u044B \u0438 \u043A\u043E\u044D\u0444\u0444\u0438\u0446\u0438\u0435\u043D\u0442\u044B.": "Filled missing costs and multipliers.",
+  "\u0417\u043D\u0430\u0447\u0435\u043D\u0438\u0435 \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u043A\u0440\u0430\u0442\u043D\u043E 0,25": "Use increments of 0.25",
+  "\u041F\u043E\u0432\u044B\u0448\u0435\u043D\u0438\u0435 \u0443\u043A\u043B\u043E\u043D\u0435\u043D\u0438\u044F \u0441\u0442\u043E\u0438\u0442 15 \u043E\u0447\u043A\u043E\u0432 \u0437\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C, \u0432\u0440\u043E\u0436\u0434\u0451\u043D\u043D\u0430\u044F DR \u2014 5. \u0411\u0440\u043E\u043D\u044E \u0437\u0430\u0434\u0430\u0432\u0430\u0439\u0442\u0435 \u043C\u043E\u0434\u0438\u0444\u0438\u043A\u0430\u0442\u043E\u0440\u043E\u043C \u0441\u043D\u0430\u0440\u044F\u0436\u0435\u043D\u0438\u044F.": "Enhanced Dodge costs 15 points per level and innate DR costs 5. Add armor as an equipment modifier.",
   "\u0412\u044B\u0431\u043E\u0440 \u0433\u0440\u0443\u043F\u043F\u044B": "Select group",
   "\u041A\u0430\u0441\u0430\u0439\u0442\u0435\u0441\u044C \u0436\u0435\u0442\u043E\u043D\u043E\u0432, \u0447\u0442\u043E\u0431\u044B \u0434\u043E\u0431\u0430\u0432\u0438\u0442\u044C \u0438\u043B\u0438 \u0443\u0431\u0440\u0430\u0442\u044C \u0438\u0445 \u0438\u0437 \u0433\u0440\u0443\u043F\u043F\u044B": "Tap tokens to add or remove them from the group",
   "\u0423\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0439\u0442\u0435 \u043A\u0430\u0440\u0442\u0443 \u0438\u043B\u0438 \u0436\u0435\u0442\u043E\u043D \u0434\u043B\u044F \u043C\u0435\u043D\u044E \xB7 \u0421\u0432\u0435\u0434\u0438\u0442\u0435 \u043F\u0430\u043B\u044C\u0446\u044B \u0434\u043B\u044F \u043C\u0430\u0441\u0448\u0442\u0430\u0431\u0430": "Hold map or token for menu \xB7 Pinch to zoom",
@@ -953,7 +978,7 @@ function requirement(v) {
   return record(v) && (v.names === void 0 || strings(v.names)) && (v.children === void 0 || listOf(v.children, requirement)) && (v.label === void 0 || typeof v.label === "string") && [v.min, v.max, v.count].every((n) => n === void 0 || Number.isFinite(n)) && [v.all, v.not].every((b) => b === void 0 || typeof b === "boolean");
 }
 function isEntry(v) {
-  return record(v) && typeof v.name === "string" && typeof v.value === "string" && typeof v.damage === "string" && (v.technique === void 0 || typeof v.technique === "boolean") && (v.defaults === void 0 || Array.isArray(v.defaults) && v.defaults.every(
+  return record(v) && typeof v.name === "string" && typeof v.value === "string" && typeof v.damage === "string" && (v.costFactors === void 0 || Array.isArray(v.costFactors) && v.costFactors.every(Number.isFinite)) && (v.cost === void 0 || Number.isSafeInteger(v.cost)) && (v.technique === void 0 || typeof v.technique === "boolean") && (v.defaults === void 0 || Array.isArray(v.defaults) && v.defaults.every(
     (d) => record(d) && typeof d.name === "string" && Number.isFinite(d.modifier)
   )) && (v.requires === void 0 || requirement(v.requires));
 }
@@ -2342,6 +2367,7 @@ function fileUnder(s, key, index, parts) {
   tree.slots[index] = parent;
 }
 function dropIndex(s, key, i) {
+  if (key === "\u0427\u0435\u0440\u0442\u044B") s.traitPrices?.splice(i, 1);
   s.organization?.[key]?.slots.splice(i, 1);
 }
 
@@ -2514,9 +2540,8 @@ function bounds(text) {
     throw Error(tr("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0447\u0438\u0441\u043B\u043E \u0438\u043B\u0438 \u0434\u0438\u0430\u043F\u0430\u0437\u043E\u043D \u043F\u043E \u0432\u043E\u0437\u0440\u0430\u0441\u0442\u0430\u043D\u0438\u044E, \u043D\u0430\u043F\u0440\u0438\u043C\u0435\u0440 8\u201312"));
   return { min: +m[1], max: +(m[2] ?? m[1]) };
 }
-function instantiate(sheet, random = Math.random) {
+function attributeValues(sheet, random, bonuses = /* @__PURE__ */ new Map()) {
   const stats = {};
-  const bonuses = modifiers(sheet.traits, sheet.gear, sheet.effects);
   function value(input, field4) {
     const s = input.replace(/\s/g, "").replace(",", ".");
     const relative = s.match(/^(ST|DX|IQ|HT|WILL|PER|HP|FP)([+-]\d+)?$/i);
@@ -2545,6 +2570,11 @@ function instantiate(sheet, random = Math.random) {
   take("\u0425\u043E\u0434", Math.floor(stats.\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C));
   take("\u0423\u043A\u043B\u043E\u043D\u0435\u043D\u0438\u0435", Math.floor(stats.\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C) + 3);
   take("DR", 0);
+  return { stats, value };
+}
+function instantiate(sheet, random = Math.random) {
+  const bonuses = modifiers(sheet.traits, sheet.gear, sheet.effects);
+  const { stats, value } = attributeValues(sheet, random, bonuses);
   if (stats.HP < 1 || stats.FP < 0) throw Error(tr("\u041C\u0438\u043D\u0438\u043C\u0443\u043C HP \u2014 1, FP \u2014 0"));
   const entries2 = groups.flatMap((group) => sheet.lists[group]);
   for (const row of entries2) if (row.damage) damageDice(row.damage);
@@ -2583,8 +2613,13 @@ var known = ["\u0425\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442
 function formula(v) {
   return record(v) && typeof v.raw === "string" && typeof v.display === "string";
 }
+function isPrice(v) {
+  return record(v) && Number.isFinite(v.base) && Number.isFinite(v.perLevel) && (v.roundDown === void 0 || typeof v.roundDown === "boolean");
+}
 function validRules(v) {
-  if (!record(v) || !record(v.stats) || !Object.values(v.stats).every(formula) || !record(v.rows) || !listOf(v.effects, effect))
+  if (!record(v) || v.adjustment !== void 0 && !Number.isSafeInteger(v.adjustment) || v.prices !== void 0 && (!Array.isArray(v.prices) || !v.prices.every(
+    (item) => record(item) && typeof item.name === "string" && (item.price === null || isPrice(item.price))
+  )) || !record(v.stats) || !Object.values(v.stats).every(formula) || !record(v.rows) || !listOf(v.effects, effect))
     return false;
   for (const rows of Object.values(v.rows)) {
     if (!Array.isArray(rows) || !rows.every((row) => formula(row) && isEntry(row))) return false;
@@ -2717,6 +2752,16 @@ function readFields(text, fallback) {
   if (fence && checks2 || frontmatter) throw Error(tr("\u0421\u043D\u0430\u0447\u0430\u043B\u0430 \u0437\u0430\u043A\u0440\u043E\u0439\u0442\u0435 \u0431\u043B\u043E\u043A \u043A\u043E\u0434\u0430 \u0438\u043B\u0438 \u0441\u0432\u043E\u0439\u0441\u0442\u0432\u0430 \u0432 \u0437\u0430\u043C\u0435\u0442\u043A\u0435"));
   if (rules) {
     sheet.effects = rules.effects;
+    if (rules.adjustment !== void 0) sheet.adjustment = rules.adjustment;
+    if (rules.prices) {
+      const byName = /* @__PURE__ */ new Map();
+      for (const { name, price } of rules.prices) {
+        const prices = byName.get(name) ?? [];
+        prices.push(price);
+        byName.set(name, prices);
+      }
+      sheet.traitPrices = sheet.traits.map((t) => byName.get(traitName(t))?.shift() ?? null);
+    }
     if (rules.organization) {
       sheet.organization = rules.organization;
       syncFolders(sheet, false);
@@ -2734,6 +2779,8 @@ function readFields(text, fallback) {
         const row = saved.splice(index, 1)[0];
         Object.assign(entry, {
           value: row.raw,
+          cost: row.cost,
+          costFactors: row.costFactors,
           defaults: row.defaults,
           technique: row.technique,
           requires: row.requires
@@ -2785,6 +2832,9 @@ function format(original, otherStats = []) {
   const display = (lo, hi) => lo === hi ? String(lo) : lo + "\u2013" + hi;
   syncFolders(sheet, true);
   const rules = { organization: sheet.organization, effects: sheet.effects, stats: {}, rows: {} };
+  if (sheet.adjustment) rules.adjustment = sheet.adjustment;
+  if (sheet.traitPrices?.some(Boolean))
+    rules.prices = sheet.traits.map((t, i) => ({ name: traitName(t), price: sheet.traitPrices?.[i] ?? null }));
   for (const key of attributes) {
     const raw = sheet.stats[key] ?? "";
     const shown = display(low.stats[key], high.stats[key]);
@@ -2801,7 +2851,7 @@ function format(original, otherStats = []) {
   for (const group of groups) {
     for (const row of sheet.lists[group]) {
       const shown = display(+low.rolls[index].value, +high.rolls[index].value);
-      if (shown !== row.value || row.requires || row.defaults)
+      if (shown !== row.value || row.requires || row.defaults || row.cost !== void 0 || row.costFactors)
         (rules.rows[group] ??= []).push({ ...row, raw: row.value, display: shown });
       row.value = shown;
       index++;
@@ -4299,6 +4349,89 @@ function prerequisite(node, objects) {
   }
   return rule;
 }
+function advantagePrice(obj) {
+  const basic = field2(obj, "base_points"), levels = field2(obj, "points_per_level");
+  let base = Number(basic), perLevel = Number(levels);
+  let known2 = !!basic || !!levels;
+  let basePercent = 0, levelPercent = 0;
+  let multiplier = (/* @__PURE__ */ new Map([
+    [6, 2],
+    [9, 1.5],
+    [15, 0.5]
+  ])).get(number(obj, "cr")) ?? 1;
+  for (let parent = obj.parentElement; parent; parent = parent.parentElement) {
+    if (parent.localName !== "advantage_container") continue;
+    for (const cost of parent.querySelectorAll(":scope > modifier > cost"))
+      multiplier *= 1 + Number(cost.textContent) / 100;
+  }
+  for (const mod of obj.querySelectorAll(':scope > modifier:not([enabled="no"])')) {
+    const cost = mod.querySelector(":scope > cost");
+    if (!cost) continue;
+    const amount = Number(cost.textContent);
+    const n = Number(field2(mod, "levels") || 1);
+    const affects = field2(mod, "affects");
+    switch (cost.getAttribute("type")) {
+      case "points":
+        if (affects === "levels only") perLevel += amount * n;
+        else base += amount * n;
+        known2 = true;
+        break;
+      case "percentage":
+        if (affects !== "levels only") basePercent += amount * n;
+        if (affects !== "base only") levelPercent += amount * n;
+        break;
+      case "multiplier":
+        multiplier *= amount * n;
+        break;
+      default:
+        return null;
+    }
+  }
+  base *= Math.max(20, 100 + basePercent) * multiplier / 100;
+  perLevel *= Math.max(20, 100 + levelPercent) * multiplier / 100;
+  return known2 && Number.isFinite(base) && Number.isFinite(perLevel) ? { base, perLevel, roundDown: obj.getAttribute("round_down") === "yes" } : null;
+}
+function fillMissingPrices(sheet, source) {
+  const traitFolder = (s, i) => {
+    const tree = s.organization?.\u0427\u0435\u0440\u0442\u044B;
+    return JSON.stringify(tree && tree.slots[i] ? pathTo(tree, tree.slots[i]) : []);
+  };
+  const imported = /* @__PURE__ */ new Map();
+  source.traits.forEach((text, i) => {
+    const name = traitName(text);
+    const indices = imported.get(name) ?? [];
+    indices.push(i);
+    imported.set(name, indices);
+  });
+  let added = 0;
+  sheet.traits.forEach((text, i) => {
+    let candidates = imported.get(traitName(text)) ?? [];
+    if (candidates.length > 1)
+      candidates = candidates.filter((j) => traitFolder(source, j) === traitFolder(sheet, i));
+    if (candidates.length !== 1) return;
+    const price = source.traitPrices?.[candidates[0]];
+    if (price && !sheet.traitPrices?.[i]) {
+      ;
+      (sheet.traitPrices ??= [])[i] = { ...price };
+      added++;
+    }
+  });
+  for (const key of ["\u041D\u0430\u0432\u044B\u043A\u0438", "\u0417\u0430\u043A\u043B\u0438\u043D\u0430\u043D\u0438\u044F", "\u0422\u0435\u0445\u043D\u0438\u043A\u0438"]) {
+    const byName = /* @__PURE__ */ new Map();
+    for (const entry of source.lists[key]) {
+      const name = activeName(entry.name);
+      byName.set(name, byName.has(name) ? void 0 : entry.costFactors);
+    }
+    for (const entry of sheet.lists[key]) {
+      const factors = byName.get(activeName(entry.name));
+      if (factors && training(entry.value) && !entry.costFactors && entry.cost === void 0) {
+        entry.costFactors = [...factors];
+        added++;
+      }
+    }
+  }
+  return added;
+}
 function parseMentor(source) {
   const parsed = new DOMParser().parseFromString(source, "text/html");
   const root = parsed.querySelector("character");
@@ -4319,7 +4452,7 @@ function parseMentor(source) {
     notes: "\u041E\u043F\u0438\u0441\u0430\u043D\u0438\u0435"
   };
   for (const [k, v] of Object.entries(details)) sheet.profile[v] = clean(field2(profile2, k));
-  sheet.profile.\u041E\u0447\u043A\u0438 = String(number(root, "total_points"));
+  sheet.profile.\u041E\u0447\u043A\u0438 = String(number(root, "total_points") + number(root, "earn_points"));
   const delta = (key) => {
     const n = number(root, key);
     return n ? (n > 0 ? "+" : "") + n : "";
@@ -4354,6 +4487,7 @@ function parseMentor(source) {
     if (!text) continue;
     const list = item ? sheet.gear : sheet.traits;
     fileUnder(sheet, item ? "\u0421\u043D\u0430\u0440\u044F\u0436\u0435\u043D\u0438\u0435" : "\u0427\u0435\u0440\u0442\u044B", list.length, containers(obj));
+    if (!item) (sheet.traitPrices ??= []).push(advantagePrice(obj));
     list.push(text);
     for (const parent of [obj, ...obj.querySelectorAll(':scope > modifier[enabled="yes"]')]) {
       for (const rule of parent.querySelectorAll(
@@ -4402,6 +4536,13 @@ function parseMentor(source) {
     const spell = item.localName === "spell";
     const technique = item.localName === "technique";
     const points = number(item, "points");
+    const costFactors = [];
+    for (let node = item.parentElement; node; node = node.parentElement) {
+      if (!["skill_container", "spell_container"].includes(node.localName)) continue;
+      const cost = node.querySelector(":scope > modifier > cost");
+      if (cost && Number.isFinite(Number(cost.textContent)))
+        costFactors.unshift(1 + Number(cost.textContent) / 100);
+    }
     const diff = spell ? (item.getAttribute("base_stat") || "IQ") + (item.getAttribute("very_hard") === "yes" ? "/VH" : "/H") : (technique ? "DX/" : "") + field2(item, "difficulty");
     const value = diff.toUpperCase().replace("PERCEPTION/", "PER/") + "@" + points;
     const defaults = [...item.querySelectorAll(":scope > default")].flatMap((d) => {
@@ -4414,6 +4555,8 @@ function parseMentor(source) {
       ).map((s) => ({ name: label(s), modifier }));
     });
     if (!training(value) || (!points || technique) && !defaults.length || diff.endsWith("/W") && points < 3) {
+      if (points)
+        sheet.adjustment = (sheet.adjustment ?? 0) + costFactors.reduce((sum2, k) => Math.round(sum2 * k), points);
       untrained.push(label(item) + " \xB7 " + clean(diff) + " \xB7 " + points + tr(" \u043E\u0447\u043A."));
       continue;
     }
@@ -4424,6 +4567,7 @@ function parseMentor(source) {
       name: label(item),
       value,
       damage: "",
+      costFactors: costFactors.length ? costFactors : void 0,
       defaults,
       technique,
       requires: req ? prerequisite(req, objects) : void 0
@@ -4457,7 +4601,13 @@ function snapshot(s) {
     list.forEach((item, i) => {
       const folders = tree && pathTo(tree, tree.slots[i]) || [];
       const effects = typeof item === "string" ? s.effects.filter((e) => e.source === traitName(item)) : void 0;
-      rows.push({ category, item, folders, effects });
+      rows.push({
+        category,
+        item,
+        folders,
+        effects,
+        price: category === "\u0427\u0435\u0440\u0442\u044B" ? s.traitPrices?.[i] ?? void 0 : void 0
+      });
     });
   }
   return rows;
@@ -4469,6 +4619,7 @@ function addRecord(s, r) {
     const list = category === "\u0427\u0435\u0440\u0442\u044B" ? s.traits : s.gear;
     if (list.some((x) => traitName(x) === traitName(item))) throw Error(tr("\u0423\u0436\u0435 \u0435\u0441\u0442\u044C \u0432 \u043B\u0438\u0441\u0442\u0435"));
     fileUnder(s, category, list.length, folders);
+    if (category === "\u0427\u0435\u0440\u0442\u044B" && r.price) (s.traitPrices ??= [])[list.length] = { ...r.price };
     list.push(item);
     if (r.effects) s.effects.push(...structuredClone(r.effects));
   } else {
@@ -4536,7 +4687,16 @@ function gcs(source) {
         }
         item = { name, value, damage: "", defaults, technique };
       }
-      rows.push({ category, item, folders, info });
+      let price;
+      if (category === "\u0427\u0435\u0440\u0442\u044B") {
+        if (record(entry.calc) && Number.isFinite(entry.calc.points)) {
+          price = { base: Number(entry.calc.points), perLevel: 0 };
+        } else if ((entry.base_points !== void 0 || entry.points_per_level !== void 0) && (!Array.isArray(entry.modifiers) || !entry.modifiers.some((m) => record(m) && !m.disabled))) {
+          const raw = { base: Number(entry.base_points ?? 0), perLevel: Number(entry.points_per_level ?? 0) };
+          if (isPrice(raw)) price = raw;
+        }
+      }
+      rows.push({ category, item, folders, info, price });
     }
   }
   for (const [type, category] of [
@@ -4563,7 +4723,7 @@ function parseCatalog(text) {
   return rows;
 }
 function isRecordItem(v) {
-  if (!record(v) || !categories.some((category) => v.category === category) || !strings(v.folders) || v.info !== void 0 && typeof v.info !== "string" || v.effects !== void 0 && !listOf(v.effects, effect))
+  if (!record(v) || !categories.some((category) => v.category === category) || !strings(v.folders) || v.price !== void 0 && !isPrice(v.price) || v.info !== void 0 && typeof v.info !== "string" || v.effects !== void 0 && !listOf(v.effects, effect))
     return false;
   return v.category === "\u0427\u0435\u0440\u0442\u044B" || v.category === "\u0421\u043D\u0430\u0440\u044F\u0436\u0435\u043D\u0438\u0435" ? typeof v.item === "string" : isEntry(v.item);
 }
@@ -4760,6 +4920,83 @@ function registerLibrary(p) {
 
 // src/main.ts
 var import_obsidian16 = require("obsidian");
+
+// src/portrait.ts
+function portraitPicker(app, parent, previous = "", empty = tr("\u0411\u0435\u0437 \u043F\u043E\u0440\u0442\u0440\u0435\u0442\u0430")) {
+  const root = parent.createDiv({ cls: "ga-portrait-picker" });
+  const preview = root.createEl("img", { attr: { alt: tr("\u041F\u043E\u0440\u0442\u0440\u0435\u0442") } });
+  const controls2 = root.createDiv();
+  const label2 = controls2.createEl("label", { text: tr("\u041F\u043E\u0440\u0442\u0440\u0435\u0442") });
+  const picker2 = select(label2, [["", empty], ...imageChoices(app)], previous);
+  if (previous && !picker2.value)
+    picker2.createEl("option", { value: previous, text: previous }).selected = true;
+  const upload = controls2.createEl("input", {
+    type: "file",
+    attr: { accept: ".png,.jpg,.jpeg,.webp,.gif,.svg,.bmp,.avif", "aria-label": tr("\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u043F\u043E\u0440\u0442\u0440\u0435\u0442") }
+  });
+  upload.hidden = true;
+  const row = controls2.createDiv({ cls: "ga-tabs" });
+  button(row, tr("\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u043F\u043E\u0440\u0442\u0440\u0435\u0442"), "upload", () => upload.click());
+  const clear = button(
+    row,
+    tr("\u0423\u0431\u0440\u0430\u0442\u044C \u0432\u044B\u0431\u0440\u0430\u043D\u043D\u044B\u0439 \u0444\u0430\u0439\u043B"),
+    "x",
+    () => {
+      upload.value = "";
+      show();
+    },
+    true
+  );
+  const hint = controls2.createDiv({ cls: "ga-hint" });
+  let ready = Promise.resolve(true);
+  function show() {
+    const file = upload.files?.[0];
+    const existing = picker2.value && app.vault.getFileByPath(picker2.value);
+    const url = file ? URL.createObjectURL(file) : existing ? app.vault.getResourcePath(existing) : "";
+    clear.hidden = !file;
+    hint.setText(file ? file.name + " \xB7 " + tr("\u0424\u0430\u0439\u043B \u0431\u0443\u0434\u0435\u0442 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D \u0432 \u0445\u0440\u0430\u043D\u0438\u043B\u0438\u0449\u0435 \u043F\u0440\u0438 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u0438.") : "");
+    preview.hidden = !url;
+    if (!url) {
+      preview.removeAttribute("src");
+      return;
+    }
+    preview.src = url;
+    if (file) {
+      ready = preview.decode().then(
+        () => imageType.test(file.name),
+        () => false
+      ).then((ok) => {
+        if (!ok && upload.files?.[0] === file)
+          hint.setText(tr("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435. \u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0440\u0443\u0433\u043E\u0439 \u0444\u0430\u0439\u043B."));
+        return ok;
+      }).finally(() => URL.revokeObjectURL(url));
+    }
+  }
+  picker2.onchange = () => {
+    upload.value = "";
+    show();
+  };
+  upload.onchange = show;
+  show();
+  return async (sourcePath, save) => {
+    const file = upload.files?.[0];
+    if (!file) return save(picker2.value);
+    if (!await ready || upload.files?.[0] !== file)
+      throw Error(tr("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435. \u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0434\u0440\u0443\u0433\u043E\u0439 \u0444\u0430\u0439\u043B."));
+    const clean3 = file.name.replace(/[\\/:*?"<>|#^[\]\p{Cc}]/gu, "-").replace(/^[. ]+/, "");
+    const path2 = await app.fileManager.getAvailablePathForAttachment(
+      clean3.includes(".") ? clean3 : "portrait." + file.name.split(".").at(-1),
+      sourcePath || void 0
+    );
+    const image = await app.vault.createBinary(path2, await file.arrayBuffer());
+    try {
+      return await save(image.path);
+    } catch (error) {
+      await app.fileManager.trashFile(image);
+      throw error;
+    }
+  };
+}
 
 // src/touch.ts
 var touchSlop = 9;
@@ -5553,6 +5790,131 @@ var Tactics = class {
 // src/atlas.ts
 var import_obsidian13 = require("obsidian");
 
+// src/points.ts
+function traitCost(name, price) {
+  if (!price) return void 0;
+  const raw = Number((price.base + price.perLevel * traitLevel(name)).toFixed(8));
+  return price.roundDown ? Math.floor(raw) : Math.ceil(raw);
+}
+function entryCost(entry) {
+  const skill = training(entry.value);
+  if (!skill) return entry.cost;
+  return (entry.costFactors ?? []).reduce((cost, factor) => Math.round(cost * factor), skill.points);
+}
+function budget(sheet) {
+  const max = sheet.profile.\u041E\u0447\u043A\u0438?.trim();
+  const limit = max ? Number(max) : void 0;
+  const missing = [];
+  const costs = [];
+  let spent = 0;
+  function charge(name, points) {
+    if (!points) return;
+    costs.push({ name, points });
+    spent += points;
+  }
+  const s = attributeValues(sheet, () => 0).stats;
+  const upper = attributeValues(sheet, () => 1 - Number.EPSILON).stats;
+  const ranged = Object.keys(s).some((k) => s[k] !== upper[k]);
+  for (const [k, rate] of Object.entries({ ST: 10, DX: 20, IQ: 20, HT: 10 })) charge(k, (s[k] - 10) * rate);
+  charge("HP", (s.HP - s.ST) * 2);
+  charge("FP", (s.FP - s.HT) * 3);
+  charge("WILL", (s.WILL - s.IQ) * 5);
+  charge("PER", (s.PER - s.IQ) * 5);
+  const speed = s.\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C;
+  const speedDelta = speed - (s.DX + s.HT) / 4;
+  if (Number.isInteger(speedDelta * 4)) charge(statName("\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C"), speedDelta * 20);
+  else missing.push(statName("\u0421\u043A\u043E\u0440\u043E\u0441\u0442\u044C") + " \xB7 " + tr("\u0417\u043D\u0430\u0447\u0435\u043D\u0438\u0435 \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u043A\u0440\u0430\u0442\u043D\u043E 0,25"));
+  charge(statName("\u0425\u043E\u0434"), (s.\u0425\u043E\u0434 - Math.floor(speed)) * 5);
+  const dodge = s.\u0423\u043A\u043B\u043E\u043D\u0435\u043D\u0438\u0435 - (Math.floor(speed) + 3);
+  if (dodge < 0) missing.push(statName("\u0423\u043A\u043B\u043E\u043D\u0435\u043D\u0438\u0435"));
+  else charge(statName("\u0423\u043A\u043B\u043E\u043D\u0435\u043D\u0438\u0435"), dodge * 15);
+  if (s.DR < 0) missing.push("DR");
+  else charge("DR", s.DR * 5);
+  for (const group of groups) {
+    let points = 0;
+    for (const entry of sheet.lists[group]) {
+      const cost = entryCost(entry) ?? (group === "\u0410\u0442\u0430\u043A\u0438" ? 0 : void 0);
+      if (cost === void 0) missing.push(activeName(entry.name) || term(group));
+      else points += cost;
+    }
+    charge(term(group), points);
+  }
+  let positive = 0, negative = 0;
+  sheet.traits.forEach((name, i) => {
+    const cost = traitCost(name, sheet.traitPrices?.[i]);
+    if (cost === void 0) missing.push(activeName(name) || tr("\u0427\u0435\u0440\u0442\u044B"));
+    else if (cost > 0) positive += cost;
+    else negative += cost;
+  });
+  charge(tr("\u041F\u0440\u0435\u0438\u043C\u0443\u0449\u0435\u0441\u0442\u0432\u0430"), positive);
+  charge(tr("\u041D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043A\u0438"), negative);
+  charge(tr("\u041F\u0440\u043E\u0447\u0438\u0435 \u0440\u0430\u0441\u0445\u043E\u0434\u044B"), sheet.adjustment ?? 0);
+  const valid = limit === void 0 || Number.isSafeInteger(limit);
+  const left = limit === void 0 || !valid ? void 0 : limit - spent;
+  return { limit, spent, left, valid, missing, costs, ranged };
+}
+function validateCosts(sheet) {
+  const max = sheet.profile.\u041E\u0447\u043A\u0438?.trim();
+  if (max && !Number.isSafeInteger(Number(max)) || sheet.adjustment !== void 0 && !Number.isSafeInteger(sheet.adjustment) || sheet.traitPrices?.some((p) => p && (!Number.isFinite(p.base) || !Number.isFinite(p.perLevel))) || groups.some(
+    (group) => sheet.lists[group].some((entry) => entry.cost !== void 0 && !Number.isSafeInteger(entry.cost))
+  ))
+    throw Error(tr("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0446\u0435\u043B\u043E\u0435 \u0447\u0438\u0441\u043B\u043E \u043E\u0447\u043A\u043E\u0432"));
+}
+
+// src/points-ui.ts
+function pointPanel(parent) {
+  const panel = parent.createEl("details", { cls: "ga-budget" });
+  const summary = panel.createEl("summary", { attr: { title: tr("\u0420\u0430\u0441\u0445\u043E\u0434 \u043E\u0447\u043A\u043E\u0432") } });
+  const totals = summary.createSpan({ cls: "ga-budget-totals" });
+  const details = panel.createDiv({ cls: "ga-budget-info" });
+  return (sheet) => {
+    totals.empty();
+    details.empty();
+    let result;
+    try {
+      result = budget(sheet);
+    } catch {
+      totals.setText("\u2014");
+      return;
+    }
+    const { spent, left, valid, limit, missing, costs, ranged } = result;
+    const total = (label2, value, estimate = false) => {
+      const cell = totals.createSpan();
+      cell.createEl("small", { text: label2 });
+      cell.createEl("strong", {
+        text: value === void 0 || !Number.isFinite(value) ? "\u2014" : (estimate ? "\u2248 " : "") + value
+      });
+      return cell;
+    };
+    total(tr("\u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C \u043E\u0447\u043A\u043E\u0432"), valid ? limit : void 0);
+    total(tr("\u041F\u043E\u0442\u0440\u0430\u0447\u0435\u043D\u043E"), spent, !!missing.length);
+    total(tr("\u041E\u0441\u0442\u0430\u0442\u043E\u043A"), left, !!missing.length).toggleClass("ga-over-budget", left !== void 0 && left < 0);
+    if (missing.length)
+      totals.createEl("small", {
+        cls: "ga-budget-warning",
+        text: tr("\u041D\u0435 \u0443\u0447\u0442\u0435\u043D\u044B \u0437\u0430\u043F\u0438\u0441\u0438 \u0431\u0435\u0437 \u0446\u0435\u043D\u044B") + " \xB7 " + missing.length
+      });
+    if (ranged)
+      totals.createEl("small", {
+        cls: "ga-budget-warning",
+        text: tr("\u0414\u043B\u044F \u0448\u0430\u0431\u043B\u043E\u043D\u0430 \u0432\u0437\u044F\u0442\u044B \u043D\u0438\u0436\u043D\u0438\u0435 \u0433\u0440\u0430\u043D\u0438\u0446\u044B \u0434\u0438\u0430\u043F\u0430\u0437\u043E\u043D\u043E\u0432.")
+      });
+    if (!valid) totals.createEl("small", { cls: "ga-budget-warning", text: tr("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0446\u0435\u043B\u043E\u0435 \u0447\u0438\u0441\u043B\u043E \u043E\u0447\u043A\u043E\u0432") });
+    const parts = details.createDiv({ cls: "ga-budget-parts" });
+    for (const { name, points } of costs)
+      parts.createSpan({ text: name + " " + (points > 0 ? "+" : "") + points });
+    if (missing.length) details.createDiv({ cls: "ga-budget-warning", text: missing.join(", ") });
+    details.createDiv({
+      text: tr("\u0426\u0435\u043D\u044B \u0445\u0430\u0440\u0430\u043A\u0442\u0435\u0440\u0438\u0441\u0442\u0438\u043A \u0441\u0447\u0438\u0442\u0430\u044E\u0442\u0441\u044F \u0434\u043E \u0431\u043E\u043D\u0443\u0441\u043E\u0432. \u041E\u0442\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u0435 \u0447\u0435\u0440\u0442\u044B \u0438\u043B\u0438 \u043D\u0430\u0432\u044B\u043A\u0430 \u043D\u0435 \u0432\u043E\u0437\u0432\u0440\u0430\u0449\u0430\u0435\u0442 \u043E\u0447\u043A\u0438.")
+    });
+    details.createDiv({
+      text: tr(
+        "\u041F\u043E\u0432\u044B\u0448\u0435\u043D\u0438\u0435 \u0443\u043A\u043B\u043E\u043D\u0435\u043D\u0438\u044F \u0441\u0442\u043E\u0438\u0442 15 \u043E\u0447\u043A\u043E\u0432 \u0437\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C, \u0432\u0440\u043E\u0436\u0434\u0451\u043D\u043D\u0430\u044F DR \u2014 5. \u0411\u0440\u043E\u043D\u044E \u0437\u0430\u0434\u0430\u0432\u0430\u0439\u0442\u0435 \u043C\u043E\u0434\u0438\u0444\u0438\u043A\u0430\u0442\u043E\u0440\u043E\u043C \u0441\u043D\u0430\u0440\u044F\u0436\u0435\u043D\u0438\u044F."
+      )
+    });
+  };
+}
+
 // src/colors.ts
 var palette = ["#e56565", "#ea904b", "#d8ac3f", "#7eaf55", "#2fb39b", "#5098e5", "#9877dc", "#da74a5"];
 function tint(element, value) {
@@ -5763,8 +6125,13 @@ function field3(parent, label2, value, set, hint = "") {
   input.oninput = () => set(input.value.trim());
   return input;
 }
-function lines(plugin, parent, items, label2, sheet, refresh) {
+function lines(plugin, parent, items, label2, sheet, refresh, source) {
   const key = items === sheet.traits ? "\u0427\u0435\u0440\u0442\u044B" : "\u0421\u043D\u0430\u0440\u044F\u0436\u0435\u043D\u0438\u0435";
+  if (key === "\u0427\u0435\u0440\u0442\u044B")
+    parent.createDiv({
+      cls: "ga-hint",
+      text: tr("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0446\u0435\u043D\u0443 \u0441\u043E \u0437\u043D\u0430\u043A\u043E\u043C \u043C\u0438\u043D\u0443\u0441 \u0434\u043B\u044F \u043D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043A\u0430. \u041D\u043E\u043B\u044C \u043E\u0437\u043D\u0430\u0447\u0430\u0435\u0442 \u0431\u0435\u0441\u043F\u043B\u0430\u0442\u043D\u0443\u044E \u0447\u0435\u0440\u0442\u0443.")
+    });
   const draw = editorTree(plugin.app, sheet, key, parent, () => {
     render();
     refresh();
@@ -5774,7 +6141,8 @@ function lines(plugin, parent, items, label2, sheet, refresh) {
     list.empty();
     draw()(list, items.length, (box, i) => {
       const value = items[i];
-      const row = box.createDiv({ cls: "ga-line" });
+      const wrapper = key === "\u0427\u0435\u0440\u0442\u044B" ? box.createDiv({ cls: "ga-priced-trait" }) : box;
+      const row = wrapper.createDiv({ cls: "ga-line" });
       const enabled = row.createEl("input", {
         type: "checkbox",
         attr: { "aria-label": tr("\u0423\u0447\u0438\u0442\u044B\u0432\u0430\u0442\u044C \u043F\u0440\u0438 \u0440\u0430\u0441\u0447\u0451\u0442\u0435") }
@@ -5785,6 +6153,29 @@ function lines(plugin, parent, items, label2, sheet, refresh) {
       };
       const original = traitName(value);
       const input = field3(row, "", itemLabel(activeName(value)), update, label2);
+      if (key === "\u0427\u0435\u0440\u0442\u044B") {
+        let display2 = function() {
+          const n = traitCost(items[i], sheet.traitPrices?.[i]);
+          result.setText(n === void 0 || !Number.isFinite(n) ? "\u2014" : n + tr(" \u043E\u0447\u043A."));
+        };
+        var display = display2;
+        const cost = wrapper.createDiv({ cls: "ga-trait-cost" });
+        const price = sheet.traitPrices?.[i];
+        const change = () => {
+          const next = base.value.trim() || per.value.trim() ? {
+            roundDown: price?.roundDown,
+            base: Number(base.value.replace(",", ".")),
+            perLevel: Number(per.value.replace(",", "."))
+          } : null;
+          (sheet.traitPrices ??= [])[i] = next;
+          display2();
+        };
+        const base = field3(cost, tr("\u0411\u0430\u0437\u043E\u0432\u0430\u044F \u0446\u0435\u043D\u0430"), price ? String(price.base) : "", change, "\xB10");
+        const per = field3(cost, tr("\u0417\u0430 \u0443\u0440\u043E\u0432\u0435\u043D\u044C"), price?.perLevel ? String(price.perLevel) : "", change, "\xB10");
+        const result = cost.createEl("strong");
+        input.addEventListener("input", display2);
+        display2();
+      }
       enabled.onchange = () => {
         update(input.value.trim());
         refresh();
@@ -5802,12 +6193,12 @@ function lines(plugin, parent, items, label2, sheet, refresh) {
         tr("\u0423\u0431\u0440\u0430\u0442\u044C"),
         "x",
         () => {
-          const source = traitName(items[i]);
+          const source2 = traitName(items[i]);
           items.splice(i, 1);
           dropIndex(sheet, key, i);
-          if (!items.some((item) => traitName(item) === source)) {
+          if (!items.some((item) => traitName(item) === source2)) {
             for (let j = sheet.effects.length - 1; j >= 0; j--)
-              if (sheet.effects[j].source === source) {
+              if (sheet.effects[j].source === source2) {
                 sheet.effects.splice(j, 1);
                 dropIndex(sheet, "\u041C\u043E\u0434\u0438\u0444\u0438\u043A\u0430\u0442\u043E\u0440\u044B", j);
               }
@@ -5820,6 +6211,29 @@ function lines(plugin, parent, items, label2, sheet, refresh) {
     });
   };
   render();
+  if (source && key === "\u0427\u0435\u0440\u0442\u044B") {
+    const update = button(
+      parent,
+      tr("\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u0446\u0435\u043D\u044B \u0438\u0437 GMentor"),
+      "download",
+      asyncAction(async () => {
+        update.disabled = true;
+        try {
+          const response = await (0, import_obsidian11.requestUrl)({ url: mentorUrl(source).data, throw: false });
+          if (response.status !== 200) throw Error(tr("GMentor \u0432\u0435\u0440\u043D\u0443\u043B \u043A\u043E\u0434 ") + response.status);
+          const added = fillMissingPrices(sheet, parseMentor(response.text).sheet);
+          render();
+          refresh();
+          new import_obsidian11.Notice(
+            tr("\u0414\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u043E \u0446\u0435\u043D") + " \xB7 " + added + ". " + tr("\u0417\u0430\u043F\u043E\u043B\u043D\u0435\u043D\u044B \u043D\u0435\u0434\u043E\u0441\u0442\u0430\u044E\u0449\u0438\u0435 \u0446\u0435\u043D\u044B \u0438 \u043A\u043E\u044D\u0444\u0444\u0438\u0446\u0438\u0435\u043D\u0442\u044B.")
+          );
+        } finally {
+          update.disabled = false;
+        }
+      })
+    );
+    parent.prepend(update);
+  }
   button(
     parent,
     tr("\u0411\u0438\u0431\u043B\u0438\u043E\u0442\u0435\u043A\u0430"),
@@ -5832,6 +6246,7 @@ function lines(plugin, parent, items, label2, sheet, refresh) {
   button(parent, tr("\u0414\u043E\u0431\u0430\u0432\u0438\u0442\u044C"), "plus", () => {
     items.push("");
     render();
+    refresh();
     list.lastElementChild?.querySelector("input[type=text]")?.focus();
   });
 }
@@ -5981,6 +6396,7 @@ function entries(plugin, parent, items, sheet, attack, refresh) {
         rule ? "trained" : entry.value.startsWith("@") ? "related" : "fixed"
       );
       mode.onchange = () => {
+        if (mode.value === "trained") delete entry.cost;
         entry.value = mode.value === "trained" ? "DX/A@2" : mode.value === "related" ? "@" + (sheet.lists.\u041D\u0430\u0432\u044B\u043A\u0438.find((r) => r !== entry)?.name ?? "") : "10";
         render();
         refresh();
@@ -5997,6 +6413,8 @@ function entries(plugin, parent, items, sheet, attack, refresh) {
         points.title = tr("\u0412\u043B\u043E\u0436\u0435\u043D\u043D\u044B\u0435 \u043E\u0447\u043A\u0438");
         attr.onchange = difficulty.onchange = set;
         settings.createSpan({ text: tr("\u043E\u0447\u043A.") });
+        if (entry.costFactors)
+          settings.createSpan({ text: "\xD7 " + entry.costFactors.join(" \xD7 "), cls: "ga-hint" });
       } else {
         field3(
           settings,
@@ -6005,6 +6423,17 @@ function entries(plugin, parent, items, sheet, attack, refresh) {
           (v) => entry.value = v,
           entry.value.startsWith("@") ? tr("@\u0410\u043A\u0440\u043E\u0431\u0430\u0442\u0438\u043A\u0430-2") : tr("12 \u0438\u043B\u0438 DX+1")
         );
+      }
+      if (!rule) {
+        const price = field3(
+          settings,
+          "",
+          String(entry.cost ?? ""),
+          (v) => entry.cost = v ? Number(v) : void 0,
+          tr("\u0426\u0435\u043D\u0430 \u0432 \u043E\u0447\u043A\u0430\u0445")
+        );
+        price.title = tr("\u0426\u0435\u043D\u0430 \u0432 \u043E\u0447\u043A\u0430\u0445");
+        price.inputMode = "numeric";
       }
       if (attack || entry.damage) field3(settings, "", entry.damage, (v) => entry.damage = v, tr("\u0423\u0440\u043E\u043D"));
       if (entry.defaults?.length)
@@ -6127,14 +6556,26 @@ async function editSheet(plugin, file, initial = "\u041F\u0435\u0440\u0441\u043E
     ) : null;
     if (location) location.title = tr("\u041F\u0430\u043F\u043A\u0430 \u0434\u043B\u044F \u043D\u043E\u0432\u043E\u0433\u043E \u043B\u0438\u0441\u0442\u0430");
     field3(top, tr("\u0418\u043C\u044F"), sheet.name, (v) => sheet.name = v);
-    const portraitLabel = top.createEl("label");
-    portraitLabel.createSpan({ text: tr("\u041F\u043E\u0440\u0442\u0440\u0435\u0442") });
     const previous = file ? plugin.portraitPath(file) : "";
-    const portrait = select(portraitLabel, [["", tr("\u0411\u0435\u0437 \u043F\u043E\u0440\u0442\u0440\u0435\u0442\u0430")], ...imageChoices(plugin.app)], previous);
-    if (previous && !portrait.value)
-      portrait.createEl("option", { value: previous, text: previous }).selected = true;
+    const portrait = portraitPicker(plugin.app, top, previous);
+    const max = field3(
+      top,
+      tr("\u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C \u043E\u0447\u043A\u043E\u0432"),
+      sheet.profile.\u041E\u0447\u043A\u0438 ?? "",
+      (v) => sheet.profile.\u041E\u0447\u043A\u0438 = v,
+      "150"
+    );
+    max.inputMode = "numeric";
+    const adjustment = field3(
+      top,
+      tr("\u041F\u0440\u043E\u0447\u0438\u0435 \u0440\u0430\u0441\u0445\u043E\u0434\u044B"),
+      String(sheet.adjustment ?? ""),
+      (v) => sheet.adjustment = v ? Number(v) : void 0,
+      "\xB10"
+    );
+    adjustment.title = tr("\u0412\u043A\u043B\u044E\u0447\u0430\u0435\u0442 \u043F\u043E\u043A\u0443\u043F\u043A\u0438 \u0432\u043D\u0435 \u043B\u0438\u0441\u0442\u0430 \u0438 \u043F\u043E\u043F\u0440\u0430\u0432\u043A\u0438 \u043C\u0430\u0441\u0442\u0435\u0440\u0430. \u0414\u043B\u044F \u0432\u043E\u0437\u0432\u0440\u0430\u0442\u0430 \u043E\u0447\u043A\u043E\u0432 \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u043C\u0438\u043D\u0443\u0441.");
     for (const key of profileKeys)
-      field3(top, term(key), sheet.profile[key] ?? "", (v) => sheet.profile[key] = v);
+      if (key !== "\u041E\u0447\u043A\u0438") field3(top, term(key), sheet.profile[key] ?? "", (v) => sheet.profile[key] = v);
     const stats = tab("\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B");
     stats.createDiv({
       cls: "ga-hint",
@@ -6171,10 +6612,12 @@ async function editSheet(plugin, file, initial = "\u041F\u0435\u0440\u0441\u043E
     }
     current.HP = field3(grid2, tr("\u0422\u0435\u043A\u0443\u0449\u0438\u0435 HP"), sheet.hp, (v) => sheet.hp = v, tr("\u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C"));
     current.FP = field3(grid2, tr("\u0422\u0435\u043A\u0443\u0449\u0438\u0435 FP"), sheet.fp, (v) => sheet.fp = v, tr("\u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C"));
+    const showPoints = pointPanel(dialog.form);
     const summary = dialog.form.createDiv({ cls: "ga-summary" });
     const warnings = dialog.form.createDiv({ cls: "ga-warnings" });
     const preview = () => {
       try {
+        showPoints(sheet);
         const sample2 = instantiate(sheet, () => 0);
         const high = instantiate(sheet, () => 1 - Number.EPSILON);
         const value = (k) => sample2.stats[k] + (sample2.stats[k] === high.stats[k] ? "" : "\u2013" + high.stats[k]);
@@ -6202,7 +6645,8 @@ async function editSheet(plugin, file, initial = "\u041F\u0435\u0440\u0441\u043E
       });
       entries(plugin, page2, sheet.lists[group], sheet, group === "\u0410\u0442\u0430\u043A\u0438", preview);
     }
-    lines(plugin, tab("\u0427\u0435\u0440\u0442\u044B"), sheet.traits, tr("\u0427\u0435\u0440\u0442\u0430 \xB7 \u0443\u0440. 1"), sheet, preview);
+    const source = original.match(/\[(?:Открыть в GMentor|Open in GMentor)\]\((https:\/\/[^)\s]+)\)/)?.[1];
+    lines(plugin, tab("\u0427\u0435\u0440\u0442\u044B"), sheet.traits, tr("\u0427\u0435\u0440\u0442\u0430 \xB7 \u0443\u0440. 1"), sheet, preview, source);
     lines(plugin, tab("\u0421\u043D\u0430\u0440\u044F\u0436\u0435\u043D\u0438\u0435"), sheet.gear, tr("\u041F\u0440\u0435\u0434\u043C\u0435\u0442 \u0438 \u043A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E"), sheet, preview);
     const effects = tab("\u041C\u043E\u0434\u0438\u0444\u0438\u043A\u0430\u0442\u043E\u0440\u044B", () => effectsPanel(plugin, effects, sheet, preview));
     preview();
@@ -6218,6 +6662,7 @@ async function editSheet(plugin, file, initial = "\u041F\u0435\u0440\u0441\u043E
             throw Error(term(group) + tr(" \u2014 \u0437\u0430\u043F\u043E\u043B\u043D\u0438\u0442\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u0438 \u0443\u0440\u043E\u0432\u0435\u043D\u044C \u043A\u0430\u0436\u0434\u043E\u0439 \u0441\u0442\u0440\u043E\u043A\u0438"));
         }
       }
+      validateCosts(sheet);
       sheet.notes = notes.value;
       if ([...sheet.traits, ...sheet.gear].some((t) => !traitName(t)))
         throw Error(tr("\u0417\u0430\u043F\u043E\u043B\u043D\u0438\u0442\u0435 \u0438\u043B\u0438 \u0443\u0434\u0430\u043B\u0438\u0442\u0435 \u043F\u0443\u0441\u0442\u044B\u0435 \u0441\u0442\u0440\u043E\u043A\u0438 \u0447\u0435\u0440\u0442 \u0438 \u0441\u043D\u0430\u0440\u044F\u0436\u0435\u043D\u0438\u044F"));
@@ -6226,23 +6671,26 @@ async function editSheet(plugin, file, initial = "\u041F\u0435\u0440\u0441\u043E
       instantiate(sheet, () => 0);
       instantiate(sheet, () => 1 - Number.EPSILON);
       if (file) {
-        await vault.process(file, (text) => {
-          if (text !== original)
-            throw Error(tr("\u0417\u0430\u043C\u0435\u0442\u043A\u0430 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0430\u0441\u044C. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0440\u0435\u0434\u0430\u043A\u0442\u043E\u0440 \u0437\u0430\u043D\u043E\u0432\u043E, \u0447\u0442\u043E\u0431\u044B \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0432\u043D\u0435\u0448\u043D\u0438\u0435 \u043F\u0440\u0430\u0432\u043A\u0438."));
-          const updated = parsed.write(sheet);
-          if (previous === portrait.value) return updated;
-          const newline = updated.includes("\r\n") ? "\r\n" : "\n";
-          const prop = portrait.value ? "gurps-portrait: " + JSON.stringify(portrait.value) + newline : "";
-          const embed = portrait.value ? "![[" + portrait.value + "|200]]" + newline + newline : "";
-          const cleaned = previous ? updated.replace("![[" + previous + "|200]]" + newline, "") : updated;
-          return cleaned.replace(/^gurps-portrait:[^\n]*\n/m, "").replace(/^---\r?\n/, (start) => start + prop).replace(/^# [^\n]*\n(?:\r?\n)?/m, (title) => title + embed);
-        });
+        await portrait(
+          file.path,
+          (portraitPath) => vault.process(file, (text) => {
+            if (text !== original)
+              throw Error(tr("\u0417\u0430\u043C\u0435\u0442\u043A\u0430 \u0438\u0437\u043C\u0435\u043D\u0438\u043B\u0430\u0441\u044C. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0440\u0435\u0434\u0430\u043A\u0442\u043E\u0440 \u0437\u0430\u043D\u043E\u0432\u043E, \u0447\u0442\u043E\u0431\u044B \u0441\u043E\u0445\u0440\u0430\u043D\u0438\u0442\u044C \u0432\u043D\u0435\u0448\u043D\u0438\u0435 \u043F\u0440\u0430\u0432\u043A\u0438."));
+            const updated = parsed.write(sheet);
+            if (previous === portraitPath) return updated;
+            const newline = updated.includes("\r\n") ? "\r\n" : "\n";
+            const prop = portraitPath ? "gurps-portrait: " + JSON.stringify(portraitPath) + newline : "";
+            const embed = portraitPath ? "![[" + portraitPath + "|200]]" + newline + newline : "";
+            const cleaned = previous ? updated.replace("![[" + previous + "|200]]" + newline, "") : updated;
+            return cleaned.replace(/^gurps-portrait:[^\n]*\n/m, "").replace(/^---\r?\n/, (start) => start + prop).replace(/^# [^\n]*\n(?:\r?\n)?/m, (title) => title + embed);
+          })
+        );
         new import_obsidian11.Notice(tr("\u041B\u0438\u0441\u0442 \u0441\u043E\u0445\u0440\u0430\u043D\u0451\u043D"));
       } else {
         const path2 = await plugin.sheetPath(sheet.name, location?.value);
-        const saved = await vault.create(
+        const saved = await portrait(
           path2 + ".md",
-          sheetText(sheet.name, uid(), newBody(sheet), "", portrait.value)
+          (portraitPath) => vault.create(path2 + ".md", sheetText(sheet.name, uid(), newBody(sheet), "", portraitPath))
         );
         await plugin.openNote(saved.path, "tab");
       }
@@ -7291,11 +7739,7 @@ var Atlas = class extends import_obsidian13.ItemView {
       [["", tr("\u0411\u0435\u0437 \u043F\u0440\u0438\u0432\u044F\u0437\u043A\u0438")], ...this.notes()],
       actor && this.plugin.resolve(actor)?.path
     );
-    const portrait = dialog.pick(
-      tr("\u041F\u043E\u0440\u0442\u0440\u0435\u0442"),
-      [["", tr("\u0418\u0437 \u043B\u0438\u0441\u0442\u0430 \u0438\u043B\u0438 \u0437\u043D\u0430\u0447\u043E\u043A \u0442\u0438\u043F\u0430")], ...imageChoices(this.app)],
-      actor?.portrait
-    );
+    const portrait = portraitPicker(this.app, dialog.form, actor?.portrait, tr("\u0418\u0437 \u043B\u0438\u0441\u0442\u0430 \u0438\u043B\u0438 \u0437\u043D\u0430\u0447\u043E\u043A \u0442\u0438\u043F\u0430"));
     const size = dialog.pick(
       tr("\u0414\u0438\u0430\u043C\u0435\u0442\u0440 \u0436\u0435\u0442\u043E\u043D\u0430"),
       [
@@ -7323,47 +7767,49 @@ var Atlas = class extends import_obsidian13.ItemView {
       const note = this.app.vault.getFileByPath(file.value);
       const title = name.value.trim() || note?.basename;
       if (!title) throw Error(tr("\u0423\u043A\u0430\u0436\u0438\u0442\u0435 \u0438\u043C\u044F \u0438\u043B\u0438 \u0432\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0437\u0430\u043C\u0435\u0442\u043A\u0443"));
-      const fields = {
-        name: title,
-        kind: kind.value,
-        file: file.value,
-        portrait: portrait.value,
-        size: Number(size.value),
-        secret: hidden.value === "yes",
-        sheetId: note ? this.plugin.sheetId(note) : ""
-      };
-      if (actor) {
-        if (previous !== file.value || !actor.instance) {
+      await portrait(file.value, async (portraitPath) => {
+        const fields = {
+          name: title,
+          kind: kind.value,
+          file: file.value,
+          portrait: portraitPath,
+          size: Number(size.value),
+          secret: hidden.value === "yes",
+          sheetId: note ? this.plugin.sheetId(note) : ""
+        };
+        if (actor) {
+          if (previous !== file.value || !actor.instance) {
+            const sheet = await templateFor(this.plugin, fields.file);
+            actor.instance = sheet ? instantiate(sheet) : void 0;
+          }
+          if (previous !== file.value) delete actor.quick;
+          Object.assign(actor, fields);
+        } else {
+          const n = count ? asNumber(count, 1, 100) : 1;
+          const columns = Math.ceil(Math.sqrt(n));
+          const spacing = Math.max(24, tokenDiameter(this.width / (map.widthKm * 1e3)) * +size.value);
+          const dx = Math.min(spacing / this.width, 0.85 / columns);
+          const dy = Math.min(spacing * this.aspect / this.width, 0.85 / columns);
+          const x = Math.min(origin.x, 1 - (columns - 1) * dx);
+          const y = Math.min(origin.y, 1 - (Math.ceil(n / columns) - 1) * dy);
+          const created = [];
           const sheet = await templateFor(this.plugin, fields.file);
-          actor.instance = sheet ? instantiate(sheet) : void 0;
+          for (let i = 0; i < n; i++) {
+            const point = { x: x + i % columns * dx, y: y + Math.floor(i / columns) * dy };
+            const instance = sheet ? instantiate(sheet) : void 0;
+            created.push({
+              ...fields,
+              name: n === 1 ? title : title + " " + (i + 1),
+              origin: map.sight?.snap ? snap(point, map.widthKm, this.aspect) : point,
+              id: uid(),
+              legs: [],
+              instance
+            });
+          }
+          map.actors.push(...created);
+          this.selected = new Set(created.map((a) => a.id));
         }
-        if (previous !== file.value) delete actor.quick;
-        Object.assign(actor, fields);
-      } else {
-        const n = count ? asNumber(count, 1, 100) : 1;
-        const columns = Math.ceil(Math.sqrt(n));
-        const spacing = Math.max(24, tokenDiameter(this.width / (map.widthKm * 1e3)) * +size.value);
-        const dx = Math.min(spacing / this.width, 0.85 / columns);
-        const dy = Math.min(spacing * this.aspect / this.width, 0.85 / columns);
-        const x = Math.min(origin.x, 1 - (columns - 1) * dx);
-        const y = Math.min(origin.y, 1 - (Math.ceil(n / columns) - 1) * dy);
-        const created = [];
-        const sheet = await templateFor(this.plugin, fields.file);
-        for (let i = 0; i < n; i++) {
-          const point = { x: x + i % columns * dx, y: y + Math.floor(i / columns) * dy };
-          const instance = sheet ? instantiate(sheet) : void 0;
-          created.push({
-            ...fields,
-            name: n === 1 ? title : title + " " + (i + 1),
-            origin: map.sight?.snap ? snap(point, map.widthKm, this.aspect) : point,
-            id: uid(),
-            legs: [],
-            instance
-          });
-        }
-        map.actors.push(...created);
-        this.selected = new Set(created.map((a) => a.id));
-      }
+      });
       this.changed();
     });
   }
@@ -8394,11 +8840,11 @@ var CharacterView = class {
     const details = head.createDiv({ cls: "ga-bio" });
     const title = details.createDiv({ cls: "ga-title" });
     title.createEl("strong", { text: s.name });
-    if (s.profile.\u041E\u0447\u043A\u0438) title.createSpan({ text: s.profile.\u041E\u0447\u043A\u0438 + tr(" \u043E\u0447\u043A.") });
     const meta = [s.profile.\u0418\u0433\u0440\u043E\u043A, s.profile.\u0420\u0430\u0441\u0430, s.profile.\u0422\u0423 ? tr("\u0422\u0423 ") + s.profile.\u0422\u0423 : ""].filter(
       Boolean
     );
     if (meta.length) details.createDiv({ cls: "ga-subtle", text: meta.join(" \xB7 ") });
+    pointPanel(details)(s);
     const health2 = details.createDiv({ cls: "ga-pools" });
     for (const key of ["hp", "fp"]) {
       const pool = health2.createDiv({ cls: "ga-pool ga-" + key });
@@ -8521,6 +8967,8 @@ var CharacterView = class {
       });
       info.createSpan({ text: name });
       const bonuses = this.effectText(name);
+      if (entry.cost !== void 0 || entry.costFactors)
+        bonuses.push(tr("\u0426\u0435\u043D\u0430 \u0432 \u043E\u0447\u043A\u0430\u0445") + " " + entryCost(entry));
       const issue = this.low.warnings.find((w) => w.startsWith(entry.name + " \u2014 "));
       info.createEl("small", { text: [description, ...bonuses].join(" \xB7 ") });
       if (issue) info.createEl("small", { cls: "ga-problem", text: issue.slice(entry.name.length + 3) });
@@ -8548,6 +8996,8 @@ var CharacterView = class {
       const item = this.sheet[key][i];
       const name = traitName(item);
       const notes = this.sheet.effects.filter((e) => e.source === name).map((e) => statName(e.target) + " " + signed(e.amount * (e.perLevel ? traitLevel(item) : 1)));
+      const cost = traits ? traitCost(item, this.sheet.traitPrices?.[i]) : void 0;
+      if (cost !== void 0) notes.push(cost + tr(" \u043E\u0447\u043A."));
       if (!showAll && !this.includes(item, ...notes)) return;
       const active = !item.startsWith(inactive);
       const row = box.createDiv({ cls: "ga-sheet-row" });
@@ -8571,7 +9021,8 @@ var CharacterView = class {
       if (notes.length) info.createEl("small", { text: notes.join(" \xB7 ") });
       info.onclick = () => this.connections(name);
       info.title = tr("\u041F\u043E\u043A\u0430\u0437\u0430\u0442\u044C \u0441\u0432\u044F\u0437\u0438 \xB7 ") + name;
-      if (notes.length) button(row, tr("\u0421\u0432\u044F\u0437\u0438 \xB7 ") + name, "git-branch", () => this.connections(name), true);
+      if (notes.length > (cost === void 0 ? 0 : 1))
+        button(row, tr("\u0421\u0432\u044F\u0437\u0438 \xB7 ") + name, "git-branch", () => this.connections(name), true);
     });
     this.restore(list, title);
   }
@@ -8613,7 +9064,7 @@ var CharacterView = class {
     for (const [key, value] of Object.entries(this.sheet.profile)) {
       if (!value) continue;
       const row = list.createDiv({ cls: "ga-profile-field" });
-      row.createSpan({ text: term(key) });
+      row.createSpan({ text: key === "\u041E\u0447\u043A\u0438" ? tr("\u041C\u0430\u043A\u0441\u0438\u043C\u0443\u043C \u043E\u0447\u043A\u043E\u0432") : term(key) });
       row.createEl("strong", { text: value });
     }
     const link = this.source.match(/\[(?:Открыть в GMentor|Open in GMentor)\]\((https:\/\/[^)\s]+)\)/);

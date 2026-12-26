@@ -12,6 +12,8 @@ export type Requirement = {
   count?: number
 }
 export type Entry = {
+  cost?: number
+  costFactors?: number[]
   name: string
   value: string
   damage: string

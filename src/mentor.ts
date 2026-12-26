@@ -1,7 +1,7 @@
 import { tr } from "./i18n.ts"
-import { fileUnder } from "./folders.ts"
-import { blank, instantiate, newBody, sheetBlock } from "./sheet.ts"
-import { traitName, training, type Requirement } from "./rules.ts"
+import { fileUnder, pathTo } from "./folders.ts"
+import { blank, instantiate, newBody, sheetBlock, type Sheet, type TraitPrice } from "./sheet.ts"
+import { activeName, traitName, training, type Requirement } from "./rules.ts"
 export { skillLevel } from "./rules.ts"
 
 const hosts = ["mentor.gurps.ru", "gurps.gmentor.ru", "gmentor.ru", "www.gmentor.ru"]
@@ -134,6 +134,97 @@ function prerequisite(node: Element, objects: Element[]): Requirement {
   return rule
 }
 
+function advantagePrice(obj: Element): TraitPrice | null {
+  const basic = field(obj, "base_points"),
+    levels = field(obj, "points_per_level")
+  let base = Number(basic),
+    perLevel = Number(levels)
+  let known = !!basic || !!levels
+  let basePercent = 0,
+    levelPercent = 0
+  let multiplier =
+    new Map([
+      [6, 2],
+      [9, 1.5],
+      [15, 0.5]
+    ]).get(number(obj, "cr")) ?? 1
+  for (let parent = obj.parentElement; parent; parent = parent.parentElement) {
+    if (parent.localName !== "advantage_container") continue
+    for (const cost of parent.querySelectorAll(":scope > modifier > cost"))
+      multiplier *= 1 + Number(cost.textContent) / 100
+  }
+  for (const mod of obj.querySelectorAll(':scope > modifier:not([enabled="no"])')) {
+    const cost = mod.querySelector(":scope > cost")
+    if (!cost) continue
+    const amount = Number(cost.textContent)
+    const n = Number(field(mod, "levels") || 1)
+    const affects = field(mod, "affects")
+    switch (cost.getAttribute("type")) {
+      case "points":
+        if (affects === "levels only") perLevel += amount * n
+        else base += amount * n
+        known = true
+        break
+      case "percentage":
+        if (affects !== "levels only") basePercent += amount * n
+        if (affects !== "base only") levelPercent += amount * n
+        break
+      case "multiplier":
+        multiplier *= amount * n
+        break
+      default:
+        return null
+    }
+  }
+  base *= (Math.max(20, 100 + basePercent) * multiplier) / 100
+  perLevel *= (Math.max(20, 100 + levelPercent) * multiplier) / 100
+  return known && Number.isFinite(base) && Number.isFinite(perLevel)
+    ? { base, perLevel, roundDown: obj.getAttribute("round_down") === "yes" }
+    : null
+}
+
+// Never replace edited prices or match ambiguous duplicates by position.
+export function fillMissingPrices(sheet: Sheet, source: Sheet) {
+  const traitFolder = (s: Sheet, i: number) => {
+    const tree = s.organization?.Черты
+    return JSON.stringify(tree && tree.slots[i] ? pathTo(tree, tree.slots[i]) : [])
+  }
+  const imported = new Map<string, number[]>()
+  source.traits.forEach((text, i) => {
+    const name = traitName(text)
+    const indices = imported.get(name) ?? []
+    indices.push(i)
+    imported.set(name, indices)
+  })
+  let added = 0
+  sheet.traits.forEach((text, i) => {
+    let candidates = imported.get(traitName(text)) ?? []
+    if (candidates.length > 1)
+      candidates = candidates.filter((j) => traitFolder(source, j) === traitFolder(sheet, i))
+    if (candidates.length !== 1) return
+    const price = source.traitPrices?.[candidates[0]]
+    if (price && !sheet.traitPrices?.[i]) {
+      ;(sheet.traitPrices ??= [])[i] = { ...price }
+      added++
+    }
+  })
+  for (const key of ["Навыки", "Заклинания", "Техники"] as const) {
+    const byName = new Map<string, number[] | undefined>()
+    for (const entry of source.lists[key]) {
+      const name = activeName(entry.name)
+      byName.set(name, byName.has(name) ? undefined : entry.costFactors)
+    }
+    for (const entry of sheet.lists[key]) {
+      const factors = byName.get(activeName(entry.name))
+      if (factors && training(entry.value) && !entry.costFactors && entry.cost === undefined) {
+        entry.costFactors = [...factors]
+        added++
+      }
+    }
+  }
+  return added
+}
+
 export function parseMentor(source: string) {
   // GMentor includes HTML void tags and entities. Read only data from a detached document.
   const parsed = new DOMParser().parseFromString(source, "text/html")
@@ -155,7 +246,7 @@ export function parseMentor(source: string) {
     notes: "Описание"
   }
   for (const [k, v] of Object.entries(details)) sheet.profile[v] = clean(field(profile, k))
-  sheet.profile.Очки = String(number(root, "total_points"))
+  sheet.profile.Очки = String(number(root, "total_points") + number(root, "earn_points"))
   const delta = (key: string) => {
     const n = number(root, key)
     return n ? (n > 0 ? "+" : "") + n : ""
@@ -195,6 +286,7 @@ export function parseMentor(source: string) {
     if (!text) continue
     const list = item ? sheet.gear : sheet.traits
     fileUnder(sheet, item ? "Снаряжение" : "Черты", list.length, containers(obj))
+    if (!item) (sheet.traitPrices ??= []).push(advantagePrice(obj))
     list.push(text)
     for (const parent of [obj, ...obj.querySelectorAll(':scope > modifier[enabled="yes"]')]) {
       for (const rule of parent.querySelectorAll(
@@ -251,6 +343,13 @@ export function parseMentor(source: string) {
     const spell = item.localName === "spell"
     const technique = item.localName === "technique"
     const points = number(item, "points")
+    const costFactors: number[] = []
+    for (let node = item.parentElement; node; node = node.parentElement) {
+      if (!["skill_container", "spell_container"].includes(node.localName)) continue
+      const cost = node.querySelector(":scope > modifier > cost")
+      if (cost && Number.isFinite(Number(cost.textContent)))
+        costFactors.unshift(1 + Number(cost.textContent) / 100)
+    }
     const diff = spell
       ? (item.getAttribute("base_stat") || "IQ") + (item.getAttribute("very_hard") === "yes" ? "/VH" : "/H")
       : (technique ? "DX/" : "") + field(item, "difficulty")
@@ -276,6 +375,9 @@ export function parseMentor(source: string) {
       ((!points || technique) && !defaults.length) ||
       (diff.endsWith("/W") && points < 3)
     ) {
+      if (points)
+        sheet.adjustment =
+          (sheet.adjustment ?? 0) + costFactors.reduce((sum, k) => Math.round(sum * k), points)
       untrained.push(label(item) + " · " + clean(diff) + " · " + points + tr(" очк."))
       continue
     }
@@ -286,6 +388,7 @@ export function parseMentor(source: string) {
       name: label(item),
       value,
       damage: "",
+      costFactors: costFactors.length ? costFactors : undefined,
       defaults,
       technique,
       requires: req ? prerequisite(req, objects) : undefined
