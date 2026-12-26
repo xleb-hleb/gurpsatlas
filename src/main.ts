@@ -1,3 +1,5 @@
+import { relationsDialog } from "./relations-ui"
+import { tr, statName, setLanguage, locale, type Message, type Language } from "./i18n.ts"
 import { travelTo } from "./time-ui"
 import { registerPlaces } from "./place-ui"
 import { encounters } from "./encounter-ui"
@@ -6,7 +8,16 @@ import { adjustments, sum } from "./combat"
 import { breakdown } from "./battle-ui"
 import { registerLibrary } from "./library"
 import { Planner, PLAN, showPlan, planDialog, sessionDialog } from "./planner"
-import { Notice, Plugin, TFile, requestUrl, type WorkspaceLeaf } from "obsidian"
+import {
+  Notice,
+  Plugin,
+  TFile,
+  requestUrl,
+  PluginSettingTab,
+  Setting,
+  type Command,
+  type WorkspaceLeaf
+} from "obsidian"
 import { Atlas, VIEW } from "./atlas"
 import { isCampaign, localDate, roll, type Actor, type Campaign } from "./model"
 import { mentorUrl, parseMentor, sheetText } from "./mentor"
@@ -14,19 +25,48 @@ import { damageDice, instantiate, parseEntry, readSheet } from "./sheet"
 import { editSheet, sheetPicker } from "./editor"
 import { Board, BOARD } from "./board"
 import { asyncAction, Dialog, asNumber, button } from "./ui"
-import { registerNavigation } from "./sidebar"
+import { registerNavigation, Sidebar, SIDE } from "./sidebar"
 import { registerCharacterSheets } from "./character-view"
 
 export default class GurpsAtlas extends Plugin {
   data: Campaign = { version: 1, maps: [], current: "", minute: 480 }
   private writes = Promise.resolve()
   private log: string[] = []
+  private commandLabels = new Map<Command, Message>()
+  readonly redrawSheets = new Set<() => void>()
+  panelIcon?: HTMLElement
+
+  localizedCommand(command: Omit<Command, "name"> & { name: Message }) {
+    const registered = this.addCommand({ ...command, name: tr(command.name) })
+    this.commandLabels.set(registered, command.name)
+  }
+
+  folder(key: "Персонажи" | "Кампания" | "Карты" | "Библиотека GURPS") {
+    const translated = tr(key)
+    const vault = this.app.vault
+    const alt = key === translated ? tr(key, "en") : key
+    return vault.getFolderByPath(translated) || !vault.getFolderByPath(alt) ? translated : alt
+  }
+
+  changeLanguage(value: Language) {
+    this.data.language = value
+    setLanguage(value)
+    for (const [command, key] of this.commandLabels) command.name = this.manifest.name + ": " + tr(key)
+    this.panelIcon?.setAttribute("aria-label", tr("GURPS · Панель мастера"))
+    for (const leaf of this.app.workspace.getLeavesOfType(SIDE))
+      if (leaf.view instanceof Sidebar) leaf.view.render()
+    for (const redraw of this.redrawSheets) redraw()
+    this.refresh()
+  }
+
   async onload() {
     const data: unknown = await this.loadData()
     if (data != null) {
-      if (!isCampaign(data)) throw Error("Неподдерживаемый формат GURPS Atlas")
+      if (!isCampaign(data)) throw Error(tr("Неподдерживаемый формат GURPS Atlas"))
       this.data = data
     }
+    setLanguage(this.data.language === "ru" ? "ru" : "en")
+    this.addSettingTab(new AtlasSettings(this))
     if (!this.data.epoch) {
       this.data.epoch = localDate()
       this.save()
@@ -34,22 +74,27 @@ export default class GurpsAtlas extends Plugin {
     this.registerView(VIEW, (leaf: WorkspaceLeaf) => new Atlas(leaf, this))
     this.registerView(BOARD, (leaf) => new Board(leaf, this))
     this.registerView(PLAN, (leaf) => new Planner(leaf, this))
-    this.addCommand({ id: "plan", name: "План кампании", callback: () => void showPlan(this) })
-    this.addCommand({ id: "quest", name: "Новое задание", callback: () => planDialog(this, "Задание") })
-    this.addCommand({ id: "event", name: "Новое событие", callback: () => planDialog(this, "Событие") })
+    this.localizedCommand({ id: "plan", name: "План кампании", callback: () => void showPlan(this) })
+    this.localizedCommand({ id: "quest", name: "Новое задание", callback: () => planDialog(this, "Задание") })
+    this.localizedCommand({ id: "event", name: "Новое событие", callback: () => planDialog(this, "Событие") })
     registerPlaces(this)
-    this.addCommand({
+    this.localizedCommand({
       id: "encounters",
       name: "Таблицы встреч и столкновения",
       callback: () => encounters(this)
     })
-    this.addCommand({ id: "session-report", name: "Итоги сессии", callback: () => sessionDialog(this) })
+    this.localizedCommand({ id: "session-report", name: "Итоги сессии", callback: () => sessionDialog(this) })
     registerAudience(this)
     registerNavigation(this)
     registerCharacterSheets(this)
     registerLibrary(this)
-    this.addCommand({ id: "board", name: "Доска мастера", callback: () => void this.board() })
-    this.addCommand({
+    this.localizedCommand({
+      id: "factions",
+      name: "Открыть отношения фракций",
+      callback: () => relationsDialog(this)
+    })
+    this.localizedCommand({ id: "board", name: "Доска мастера", callback: () => void this.board() })
+    this.localizedCommand({
       id: "editor",
       name: "Редактор персонажей",
       callback: () => {
@@ -59,41 +104,45 @@ export default class GurpsAtlas extends Plugin {
       }
     })
     this.addRibbonIcon("map", "GURPS Atlas", () => void this.show())
-    this.addCommand({ id: "atlas", name: "Открыть атлас", callback: () => void this.show() })
-    this.addCommand({ id: "dice", name: "Бросить кубики", callback: () => this.dice() })
-    this.addCommand({
+    this.localizedCommand({ id: "atlas", name: "Открыть атлас", callback: () => void this.show() })
+    this.localizedCommand({ id: "dice", name: "Бросить кубики", callback: () => this.dice() })
+    this.localizedCommand({
       id: "import",
       name: "Импортировать лист GMentor",
       callback: () => this.character(true)
     })
-    this.addCommand({ id: "sheet", name: "Создать лист персонажа", callback: () => this.character(false) })
+    this.localizedCommand({
+      id: "sheet",
+      name: "Создать лист персонажа",
+      callback: () => this.character(false)
+    })
     this.registerMarkdownCodeBlockProcessor("gurps", (source, el, ctx) => {
       const file = this.app.vault.getFileByPath(ctx.sourcePath)
       if (file && this.sheetId(file) && /^ST\s*=/m.test(source))
-        button(el, "Редактировать лист", "pencil", () => void editSheet(this, file))
+        button(el, tr("Редактировать лист"), "pencil", () => void editSheet(this, file))
       const grid = el.createDiv({ cls: "ga-checks" })
       for (const line of source.trim().split("\n")) {
         if (!line.trim()) continue
         const row = parseEntry(line)
         if (!row) {
-          grid.createDiv({ text: "Формат проверки — Название = 12" })
+          grid.createDiv({ text: tr("Формат проверки — Название = 12") })
           continue
         }
         const b = button(
           grid,
-          row.name,
+          statName(row.name),
           "dices",
           asyncAction(async () => {
-            if (/^-?\d+$/.test(row.value)) return this.dice(row.name, +row.value)
-            if (!file) return void new Notice("Откройте заметку с листом")
+            if (/^-?\d+$/.test(row.value)) return this.dice(statName(row.name), +row.value)
+            if (!file) return void new Notice(tr("Откройте заметку с листом"))
             const sheet = readSheet(await this.app.vault.read(file), file.basename).sheet
             sheet.lists.Навыки.unshift(row)
             const sample = instantiate(sheet)
-            this.dice(row.name + " (пример)", +sample.rolls[0].value)
+            this.dice(statName(row.name) + tr(" (пример)"), +sample.rolls[0].value)
           })
         )
         b.createEl("strong", { text: row.value })
-        if (row.damage) button(grid, "Урон " + row.damage, "swords", () => this.damage(row.damage))
+        if (row.damage) button(grid, tr("Урон ") + row.damage, "swords", () => this.damage(row.damage))
       }
     })
     this.registerEvent(
@@ -154,7 +203,7 @@ export default class GurpsAtlas extends Plugin {
     this.writes = this.writes
       .then(() => this.saveData(snapshot))
       .catch((e) => {
-        new Notice("Ошибка сохранения атласа — " + e)
+        new Notice(tr("Ошибка сохранения атласа — ") + e)
       })
   }
   seek(to: number) {
@@ -183,7 +232,7 @@ export default class GurpsAtlas extends Plugin {
       const result = roll(count, modifier)
       this.log.unshift(result)
       this.log.length = Math.min(20, this.log.length)
-      new Notice("Урон · " + result)
+      new Notice(tr("Урон · ") + result)
     } catch (e) {
       new Notice(String(e))
     }
@@ -199,7 +248,7 @@ export default class GurpsAtlas extends Plugin {
     return leaf.view instanceof Atlas ? leaf.view : undefined
   }
   dice(label = "", target?: number) {
-    const dialog = new Dialog(this.app, label ? label + " · " + target : "Бросок кубиков")
+    const dialog = new Dialog(this.app, label ? label + " · " + target : tr("Бросок кубиков"))
     let count: HTMLInputElement | undefined
     if (target === undefined) {
       const row = dialog.form.createDiv({ cls: "ga-actions" })
@@ -207,9 +256,12 @@ export default class GurpsAtlas extends Plugin {
         button(row, n + "d6", "", () => {
           count!.value = String(n)
         })
-      count = dialog.input("Количество d6", "3")
+      count = dialog.input(tr("Количество d6"), "3")
     }
-    const modifier = dialog.input(target === undefined ? "Поправка к сумме" : "Поправка к уровню · 3d6", "0")
+    const modifier = dialog.input(
+      target === undefined ? tr("Поправка к сумме") : tr("Поправка к уровню · 3d6"),
+      "0"
+    )
     const scene = this.data.maps.find((m) => m.id === this.data.current)
     const mods = scene && target !== undefined ? adjustments(scene).filter((x) => x.on) : []
     const bonus = sum(mods)
@@ -218,9 +270,9 @@ export default class GurpsAtlas extends Plugin {
       const update = () =>
         preview.setText(
           breakdown(mods) +
-            " · Разовая " +
+            tr(" · Разовая ") +
             modifier.value +
-            " → уровень " +
+            tr(" → уровень ") +
             (target! + bonus + Number(modifier.value))
         )
       modifier.oninput = update
@@ -243,14 +295,14 @@ export default class GurpsAtlas extends Plugin {
         new Notice(String(e))
       }
     }
-    const b = dialog.form.createEl("button", { type: "submit", cls: "mod-cta", text: "Бросить" })
+    const b = dialog.form.createEl("button", { type: "submit", cls: "mod-cta", text: tr("Бросить") })
     dialog.form.onsubmit = (e) => {
       e.preventDefault()
       run()
     }
     if (target !== undefined && !mods.length) {
       run()
-      b.setText("Бросить ещё раз")
+      b.setText(tr("Бросить ещё раз"))
     } else refresh()
     dialog.open()
   }
@@ -268,7 +320,7 @@ export default class GurpsAtlas extends Plugin {
   }
   async openNote(path: string, pane: "tab" | "split" = "split") {
     const file = this.app.vault.getFileByPath(path)
-    if (!file) return void new Notice("Заметка не найдена. Проверьте привязку.")
+    if (!file) return void new Notice(tr("Заметка не найдена. Проверьте привязку."))
     const ws = this.app.workspace
     let leaf = ws.getLeavesOfType("markdown").find((l) => l.getViewState().state?.file === path)
     if (!leaf) {
@@ -281,13 +333,13 @@ export default class GurpsAtlas extends Plugin {
     }
     await ws.revealLeaf(leaf)
   }
-  async sheetPath(name: string, folder = "Персонажи") {
+  async sheetPath(name: string, folder = this.folder("Персонажи")) {
     const base = name
       .replace(/[\\/:*?"<>|#^[\]\p{Cc}]/gu, " ")
       .trim()
       .replace(/[. ]+$/, "")
       .slice(0, 100)
-    if (!base) throw Error("Введите имя персонажа")
+    if (!base) throw Error(tr("Введите имя персонажа"))
     const vault = this.app.vault
     const prefix = folder && folder !== "/" ? folder + "/" : ""
     if (prefix && !vault.getAbstractFileByPath(folder)) await vault.createFolder(folder)
@@ -297,13 +349,13 @@ export default class GurpsAtlas extends Plugin {
   }
   character(imported: boolean) {
     if (!imported) return void editSheet(this)
-    const dialog = new Dialog(this.app, "Импорт из GMentor")
-    const input = dialog.input("Ссылка на лист", "", "https://mentor.gurps.ru/v…")
-    dialog.help("Создаст отдельную заметку в папке «Персонажи».")
-    dialog.submit("Импортировать", async () => {
+    const dialog = new Dialog(this.app, tr("Импорт из GMentor"))
+    const input = dialog.input(tr("Ссылка на лист"), "", "https://mentor.gurps.ru/v…")
+    dialog.help(tr("Создаст отдельную заметку в папке ") + this.folder("Персонажи") + ".")
+    dialog.submit(tr("Импортировать"), async () => {
       const link = mentorUrl(input.value.trim())
       const response = await requestUrl({ url: link.data, throw: false })
-      if (response.status !== 200) throw Error("GMentor вернул код " + response.status)
+      if (response.status !== 200) throw Error(tr("GMentor вернул код ") + response.status)
       const { name, body, portrait } = parseMentor(response.text)
       const source = link.view
       const path = await this.sheetPath(name)
@@ -316,7 +368,7 @@ export default class GurpsAtlas extends Plugin {
           const bytes = Uint8Array.from(atob(portrait), (c) => c.charCodeAt(0))
           image = await vault.createBinary(path + "-" + id.slice(0, 8) + extension, bytes.buffer)
         } catch {
-          new Notice("Портрет не загрузился")
+          new Notice(tr("Портрет не загрузился"))
         }
       }
       let file: TFile
@@ -329,5 +381,36 @@ export default class GurpsAtlas extends Plugin {
       dialog.close()
       await this.openNote(file.path, "tab")
     })
+  }
+}
+
+class AtlasSettings extends PluginSettingTab {
+  constructor(private atlas: GurpsAtlas) {
+    super(atlas.app, atlas)
+  }
+  getSettingDefinitions() {
+    return [
+      {
+        name: tr("Язык интерфейса"),
+        desc: tr("Настройка действует в этом хранилище. Имена, заметки и формулы сохраняются."),
+        render: (setting: Setting) => {
+          setting.addDropdown((control) =>
+            control
+              .addOptions({ en: "English", ru: "Русский" })
+              .setValue(locale())
+              .onChange((value) => {
+                this.atlas.changeLanguage(value === "ru" ? "ru" : "en")
+                this.display()
+              })
+          )
+        }
+      }
+    ]
+  }
+  // Also render on hosts predating searchable setting definitions.
+  display() {
+    this.containerEl.empty()
+    for (const def of this.getSettingDefinitions())
+      def.render(new Setting(this.containerEl).setName(def.name).setDesc(def.desc))
   }
 }

@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts"
 import { ItemView, type WorkspaceLeaf } from "obsidian"
 import type GurpsAtlas from "./main"
 import { position, darkness, type Scene } from "./model"
@@ -41,7 +42,7 @@ class Audience extends ItemView {
     super(leaf)
   }
   getDisplayText() {
-    return "Карта для игроков"
+    return tr("Карта для игроков")
   }
   getViewType() {
     return AUDIENCE

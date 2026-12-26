@@ -1,3 +1,4 @@
+import { tr, term, itemLabel } from "./i18n.ts"
 import { Notice, requestUrl, type TFile } from "obsidian"
 import type GurpsAtlas from "./main"
 import { Dialog, button, select, type Choice } from "./ui"
@@ -29,8 +30,8 @@ function browser(root: HTMLElement, rows: RecordItem[], category?: Category, add
   const controls = root.createDiv({ cls: "ga-tabs ga-search-controls" })
   const selectGroup = category
     ? null
-    : select(controls, [["", "Все разделы"], ...categories.map((c) => [c, c] as Choice)], "")
-  const search = controls.createEl("input", { type: "search", placeholder: "Найти запись или папку" })
+    : select(controls, [["", tr("Все разделы")], ...categories.map((c) => [c, term(c)] as Choice)], "")
+  const search = controls.createEl("input", { type: "search", placeholder: tr("Найти запись или папку") })
   const count = root.createDiv({ cls: "ga-hint" })
   const list = root.createDiv({ cls: "ga-library" })
   const added = new Set<RecordItem>()
@@ -42,20 +43,20 @@ function browser(root: HTMLElement, rows: RecordItem[], category?: Category, add
       (r) =>
         (!key || r.category === key) && [...r.folders, titleOf(r), r.info].join(" ").toLowerCase().includes(q)
     )
-    count.setText("Найдено · " + found.length)
+    count.setText(tr("Найдено · ") + found.length)
     let pos = 0
     function page() {
       for (const r of found.slice(pos, pos + 75)) {
         const line = list.createDiv({ cls: "ga-catalog-row" })
         const label = line.createDiv()
-        label.createEl("strong", { text: titleOf(r) })
+        label.createEl("strong", { text: itemLabel(titleOf(r)) })
         label.createEl("small", {
           text: [
-            r.category,
+            term(r.category),
             ...r.folders,
             typeof r.item === "string" ? "" : r.item.value,
             typeof r.item !== "string" && r.item.technique
-              ? "Основа — " + r.item.defaults?.map((d) => d.name).join(", ")
+              ? tr("Основа — ") + r.item.defaults?.map((d) => d.name).join(", ")
               : "",
             r.info
           ]
@@ -65,7 +66,7 @@ function browser(root: HTMLElement, rows: RecordItem[], category?: Category, add
         if (add) {
           const b = button(
             line,
-            "Добавить в лист",
+            tr("Добавить в лист"),
             "plus",
             () => {
               try {
@@ -84,7 +85,7 @@ function browser(root: HTMLElement, rows: RecordItem[], category?: Category, add
       }
       pos += 75
       if (pos < found.length) {
-        const more = button(list, "Показать ещё", "chevron-down", () => {
+        const more = button(list, tr("Показать ещё"), "chevron-down", () => {
           more.remove()
           page()
         })
@@ -98,20 +99,20 @@ function browser(root: HTMLElement, rows: RecordItem[], category?: Category, add
 }
 
 function importCatalog(p: GurpsAtlas, done: (file: TFile, rows: RecordItem[]) => void) {
-  const d = new Dialog(p.app, "Сохранить подборку в хранилище")
-  const name = d.input("Название подборки")
+  const d = new Dialog(p.app, tr("Сохранить подборку в хранилище"))
+  const name = d.input(tr("Название подборки"))
   const sheets = p.app.vault.getMarkdownFiles().filter((f) => p.sheetId(f))
   const type = d.pick(
-    "Источник",
+    tr("Источник"),
     [
-      ["sheet", "Лист из хранилища"],
-      ["mentor", "Ссылка на лист GMentor"],
-      ["gcs", "Файл библиотеки GCS"]
+      ["sheet", tr("Лист из хранилища")],
+      ["mentor", tr("Ссылка на лист GMentor")],
+      ["gcs", tr("Файл библиотеки GCS")]
     ],
     "sheet"
   )
-  const sheet = d.pick("Лист", [["", "Выберите лист"], ...choices(sheets)])
-  const url = d.input("Ссылка GMentor", "", "https://mentor.gurps.ru/v…")
+  const sheet = d.pick(tr("Лист"), [["", tr("Выберите лист")], ...choices(sheets)])
+  const url = d.input(tr("Ссылка GMentor"), "", "https://mentor.gurps.ru/v…")
   const file = d.form.createEl("input", { type: "file", attr: { accept: ".gcs,.skl,.eqp,.adq,.spl,.json" } })
   const help = d.help("")
   const update = () => {
@@ -120,19 +121,21 @@ function importCatalog(p: GurpsAtlas, done: (file: TFile, rows: RecordItem[]) =>
     file.hidden = type.value !== "gcs"
     help.setText(
       type.value === "gcs"
-        ? "GCS JSON · .skl, .eqp, .adq, .spl, .gcs. Переносятся имена, папки, ссылки на страницы и базовые формулы. Сложные условия и эффекты проверьте вручную."
-        : "Сохраняются записи и их зависимости без портрета, личных данных и дневника."
+        ? tr(
+            "GCS JSON · .skl, .eqp, .adq, .spl, .gcs. Переносятся имена, папки, ссылки на страницы и базовые формулы. Сложные условия и эффекты проверьте вручную."
+          )
+        : tr("Сохраняются записи и их зависимости без портрета, личных данных и дневника.")
     )
   }
   type.onchange = update
   update()
-  d.submit("Сохранить", async () => {
+  d.submit(tr("Сохранить"), async () => {
     let rows: RecordItem[],
       label = name.value.trim(),
       skipped = 0
     if (type.value === "gcs") {
       const input = file.files?.[0]
-      if (!input) throw Error("Выберите файл GCS")
+      if (!input) throw Error(tr("Выберите файл GCS"))
       const result = gcs(await input.text())
       rows = result.rows
       skipped = result.skipped
@@ -144,25 +147,25 @@ function importCatalog(p: GurpsAtlas, done: (file: TFile, rows: RecordItem[]) =>
       label ||= source.name
     } else {
       const f = sheets.find((f) => f.path === sheet.value)
-      if (!f) throw Error("Выберите лист")
+      if (!f) throw Error(tr("Выберите лист"))
       rows = snapshot(readSheet(await p.app.vault.read(f), f.basename).sheet)
       label ||= f.basename
     }
     const text = catalogText(rows)
-    const path = await p.sheetPath(label, "Библиотека GURPS")
+    const path = await p.sheetPath(label, p.folder("Библиотека GURPS"))
     const saved = await p.app.vault.create(path + ".md", text)
-    new Notice("Сохранено записей · " + rows.length + (skipped ? " · пропущено " + skipped : ""))
+    new Notice(tr("Сохранено записей · ") + rows.length + (skipped ? tr(" · пропущено ") + skipped : ""))
     done(saved, rows)
   })
 }
 
 export function library(p: GurpsAtlas, sheet?: Sheet, group?: Category, refresh?: () => void) {
-  const d = new Dialog(p.app, group ? "Библиотека · " + group : "Библиотека GURPS")
+  const d = new Dialog(p.app, group ? tr("Библиотека · ") + term(group) : tr("Библиотека GURPS"))
   const catalogs = catalogFiles(p)
   const sheets = p.app.vault.getMarkdownFiles().filter((f) => p.sheetId(f))
   const source = d.pick(
-    "Подборка или лист",
-    [["", "Выберите источник"], ...choices(catalogs), ...choices(sheets)],
+    tr("Подборка или лист"),
+    [["", tr("Выберите источник")], ...choices(catalogs), ...choices(sheets)],
     catalogs[0]?.path ?? ""
   )
   const area = d.form.createDiv()
@@ -193,21 +196,23 @@ export function library(p: GurpsAtlas, sheet?: Sheet, group?: Category, refresh?
   source.onchange = load
   if (source.value) void load()
   if (!sheet)
-    d.help("Чтобы перенести запись, откройте нужную вкладку в редакторе персонажа и нажмите «Библиотека».")
+    d.help(
+      tr("Чтобы перенести запись, откройте нужную вкладку в редакторе персонажа и нажмите «Библиотека».")
+    )
   const bar = d.form.createDiv({ cls: "ga-tabs" })
-  button(bar, "Новая подборка", "library-big", () =>
+  button(bar, tr("Новая подборка"), "library-big", () =>
     importCatalog(p, (file, rows) => {
       source.createEl("option", { value: file.path, text: file.basename })
       source.value = file.path
       display(rows)
     })
   )
-  button(bar, "Готово", "check", () => d.close())
+  button(bar, tr("Готово"), "check", () => d.close())
   d.open()
 }
 
 export function registerLibrary(p: GurpsAtlas) {
-  p.addCommand({ id: "library", name: "Библиотека GURPS", callback: () => library(p) })
+  p.localizedCommand({ id: "library", name: "Библиотека GURPS", callback: () => library(p) })
   p.registerMarkdownCodeBlockProcessor("gurps-catalog", (text, el) => {
     try {
       browser(el, parseCatalog(text))

@@ -1,3 +1,4 @@
+import { locale, tr, term, statName, itemLabel } from "./i18n.ts"
 import { library } from "./library"
 import { editorTree } from "./folder-ui"
 import { dropIndex } from "./folders"
@@ -57,14 +58,14 @@ function lines(
       const row = box.createDiv({ cls: "ga-line" })
       const enabled = row.createEl("input", {
         type: "checkbox",
-        attr: { "aria-label": "Учитывать при расчёте" }
+        attr: { "aria-label": tr("Учитывать при расчёте") }
       })
       enabled.checked = !value.startsWith(inactive)
       const update = (s: string) => {
         items[i] = (enabled.checked ? "" : inactive) + s
       }
       const original = traitName(value)
-      const input = field(row, "", value.replace(/^\(выкл\.\) /, ""), update, label)
+      const input = field(row, "", itemLabel(activeName(value)), update, label)
       enabled.onchange = () => {
         update(input.value.trim())
         refresh()
@@ -79,7 +80,7 @@ function lines(
       }
       button(
         row,
-        "Убрать",
+        tr("Убрать"),
         "x",
         () => {
           const source = traitName(items[i])
@@ -99,13 +100,13 @@ function lines(
     })
   }
   render()
-  button(parent, "Библиотека", "library", () =>
+  button(parent, tr("Библиотека"), "library", () =>
     library(plugin, sheet, items === sheet.traits ? "Черты" : "Снаряжение", () => {
       render()
       refresh()
     })
   )
-  button(parent, "Добавить", "plus", () => {
+  button(parent, tr("Добавить"), "plus", () => {
     items.push("")
     render()
     list.lastElementChild?.querySelector<HTMLInputElement>("input[type=text]")?.focus()
@@ -116,12 +117,14 @@ function effectsPanel(plugin: GurpsAtlas, page: HTMLElement, sheet: Sheet, refre
   page.empty()
   page.createDiv({
     cls: "ga-hint",
-    text: "Источник → параметр или навык → поправка. Для поуровневой черты укажите уровень в её названии, например «Талант · ур. 2»."
+    text: tr(
+      "Источник → параметр или навык → поправка. Для поуровневой черты укажите уровень в её названии, например «Талант · ур. 2»."
+    )
   })
   const sources = [...new Set([...sheet.traits, ...sheet.gear].filter(Boolean).map(traitName))]
   const targets = [...attributes, ...groups.flatMap((g) => sheet.lists[g].map((e) => e.name))]
   const options = (values: string[], selected: string): [string, string][] =>
-    [...new Set([selected, ...values])].map((v) => [v, v])
+    [...new Set([selected, ...values])].map((v) => [v, statName(v)])
   const draw = editorTree(plugin.app, sheet, "Модификаторы", page, () =>
     effectsPanel(plugin, page, sheet, refresh)
   )
@@ -141,7 +144,7 @@ function effectsPanel(plugin: GurpsAtlas, page: HTMLElement, sheet: Sheet, refre
     field(row, "", String(effect.amount), (v) => (effect.amount = Number(v.replace(",", "."))), "±")
     const label = row.createEl("label", { cls: "ga-tick" })
     const per = label.createEl("input", { type: "checkbox" })
-    label.createSpan({ text: "За ур." })
+    label.createSpan({ text: tr("За ур.") })
     per.checked = effect.perLevel
     per.onchange = () => {
       effect.perLevel = per.checked
@@ -149,7 +152,7 @@ function effectsPanel(plugin: GurpsAtlas, page: HTMLElement, sheet: Sheet, refre
     }
     button(
       row,
-      "Убрать",
+      tr("Убрать"),
       "x",
       () => {
         sheet.effects.splice(index, 1)
@@ -160,8 +163,8 @@ function effectsPanel(plugin: GurpsAtlas, page: HTMLElement, sheet: Sheet, refre
       true
     )
   })
-  button(page, "Добавить модификатор", "plus", () => {
-    if (!sources.length) return void new Notice("Сначала добавьте черту или предмет")
+  button(page, tr("Добавить модификатор"), "plus", () => {
+    if (!sources.length) return void new Notice(tr("Сначала добавьте черту или предмет"))
     sheet.effects.push({ source: sources[0], target: "DX", amount: 1, perLevel: false })
     effectsPanel(plugin, page, sheet, refresh)
     refresh()
@@ -189,14 +192,17 @@ function entries(
       const block = box.createDiv({ cls: "ga-skill" })
       const row = block.createDiv({ cls: "ga-line ga-entry" })
       const original = activeName(entry.name)
-      const enabled = row.createEl("input", { type: "checkbox", attr: { "aria-label": "Учитывать навык" } })
+      const enabled = row.createEl("input", {
+        type: "checkbox",
+        attr: { "aria-label": tr("Учитывать навык") }
+      })
       enabled.checked = !entry.name.startsWith(inactive)
       const title = field(
         row,
         "",
         original,
         (v) => (entry.name = enabledName(v, enabled.checked)),
-        "Название"
+        tr("Название")
       )
       enabled.onchange = () => {
         entry.name = enabledName(entry.name, enabled.checked)
@@ -222,7 +228,7 @@ function entries(
       level.dataset.index = String(i)
       button(
         row,
-        "Проверка",
+        tr("Проверка"),
         "dices",
         () => {
           try {
@@ -236,7 +242,7 @@ function entries(
       )
       button(
         row,
-        "Убрать",
+        tr("Убрать"),
         "x",
         () => {
           items.splice(i, 1)
@@ -251,9 +257,9 @@ function entries(
       const mode = select(
         settings,
         [
-          ["fixed", "Значение"],
-          ["trained", "За очки"],
-          ["related", "От навыка"]
+          ["fixed", tr("Значение")],
+          ["trained", tr("За очки")],
+          ["related", tr("От навыка")]
         ],
         rule ? "trained" : entry.value.startsWith("@") ? "related" : "fixed"
       )
@@ -268,40 +274,40 @@ function entries(
         refresh()
       }
       if (rule) {
-        const options = (values: string[]): [string, string][] => values.map((v) => [v, v])
+        const options = (values: string[]): [string, string][] => values.map((v) => [v, statName(v)])
         const attr = select(settings, options(["ST", "DX", "IQ", "HT", "WILL", "PER"]), rule.attribute)
         const difficulty = select(settings, options(["E", "A", "H", "VH", "W"]), rule.difficulty)
         const set = () => {
           entry.value = attr.value + "/" + difficulty.value + "@" + points.value
           refresh()
         }
-        const points = field(settings, "", String(rule.points), set, "Очки")
-        points.title = "Вложенные очки"
+        const points = field(settings, "", String(rule.points), set, tr("Очки"))
+        points.title = tr("Вложенные очки")
         attr.onchange = difficulty.onchange = set
-        settings.createSpan({ text: "очк." })
+        settings.createSpan({ text: tr("очк.") })
       } else {
         field(
           settings,
           "",
           entry.value,
           (v) => (entry.value = v),
-          entry.value.startsWith("@") ? "@Акробатика-2" : "12 или DX+1"
+          entry.value.startsWith("@") ? tr("@Акробатика-2") : tr("12 или DX+1")
         )
       }
-      if (attack || entry.damage) field(settings, "", entry.damage, (v) => (entry.damage = v), "Урон")
+      if (attack || entry.damage) field(settings, "", entry.damage, (v) => (entry.damage = v), tr("Урон"))
       if (entry.defaults?.length)
         block.createDiv({
           cls: "ga-hint",
           text:
-            "По умолчанию — " +
+            tr("По умолчанию — ") +
             entry.defaults.map((d) => d.name + (d.modifier >= 0 ? "+" : "") + d.modifier).join(", ")
         })
       const req = block.createDiv({ cls: "ga-tabs" })
       if (entry.requires) {
-        req.createSpan({ cls: "ga-hint", text: "Требования — " + requirementLabel(entry.requires) })
+        req.createSpan({ cls: "ga-hint", text: tr("Требования — ") + requirementLabel(entry.requires) })
         button(
           req,
-          "Убрать требования",
+          tr("Убрать требования"),
           "x",
           () => {
             delete entry.requires
@@ -313,22 +319,22 @@ function entries(
       }
       button(
         req,
-        "Добавить требование",
+        tr("Добавить требование"),
         "link",
         () => {
-          const dialog = new Dialog(plugin.app, "Требование · " + entry.name)
+          const dialog = new Dialog(plugin.app, tr("Требование · ") + entry.name)
           const options = [
             ...attributes,
             ...sheet.traits.map(traitName),
             ...groups.flatMap((g) => sheet.lists[g].filter((r) => r !== entry).map((r) => r.name))
           ]
           const choice = dialog.pick(
-            "Характеристика, черта или навык",
-            options.map((v) => [v, v]),
+            tr("Характеристика, черта или навык"),
+            options.map((v) => [v, statName(v)]),
             options[0]
           )
-          const minimum = dialog.input("Минимальный уровень", "1")
-          dialog.submit("Добавить", () => {
+          const minimum = dialog.input(tr("Минимальный уровень"), "1")
+          dialog.submit(tr("Добавить"), () => {
             const condition = { names: [choice.value], min: asNumber(minimum) }
             entry.requires = entry.requires ? { all: true, children: [entry.requires, condition] } : condition
             render()
@@ -340,13 +346,13 @@ function entries(
     })
   }
   render()
-  button(parent, "Библиотека", "library", () =>
+  button(parent, tr("Библиотека"), "library", () =>
     library(plugin, sheet, group, () => {
       render()
       refresh()
     })
   )
-  button(parent, "Добавить", "plus", () => {
+  button(parent, tr("Добавить"), "plus", () => {
     items.push({ name: "", value: attack ? "DX" : "DX/A@2", damage: "" })
     render()
     refresh()
@@ -360,7 +366,7 @@ export async function editSheet(plugin: GurpsAtlas, file?: TFile, initial = "П�
     const original = file ? await vault.read(file) : ""
     const parsed = readSheet(original, file?.basename ?? "")
     const sheet = parsed.sheet
-    const dialog = new Dialog(plugin.app, file ? "Лист · " + file.basename : "Создать лист")
+    const dialog = new Dialog(plugin.app, file ? tr("Лист · ") + file.basename : tr("Создать лист"))
     dialog.modalEl.addClass("ga-large", "ga-sheet-editor")
     dialog.form.addClass("ga-editor")
     dialog.form.addEventListener("keydown", (event) => {
@@ -389,7 +395,7 @@ export async function editSheet(plugin: GurpsAtlas, file?: TFile, initial = "П�
     let activeTab: HTMLButtonElement | undefined
     const tab = (name: string, onShow?: () => void) => {
       const page = pages.createDiv({ cls: "ga-page" })
-      const b = button(tabs, name, icons[name], () => {
+      const b = button(tabs, term(name), icons[name], () => {
         pages.scrollTop = 0
         for (const other of pages.children) other.toggleClass("ga-hide", other !== page)
         for (const other of tabs.children) other.toggleClass("mod-cta", other === b)
@@ -407,29 +413,32 @@ export async function editSheet(plugin: GurpsAtlas, file?: TFile, initial = "П�
           top,
           [
             ...new Set([
-              "Персонажи",
+              plugin.folder("Персонажи"),
               ...vault
                 .getAllFolders()
-                .filter((f) => f.path.startsWith("Персонажи/"))
+                .filter((f) => f.path.startsWith(plugin.folder("Персонажи") + "/"))
                 .map((f) => f.path)
             ])
           ].map((f) => [f, f]),
-          "Персонажи"
+          plugin.folder("Персонажи")
         )
       : null
-    if (location) location.title = "Папка для нового листа"
-    field(top, "Имя", sheet.name, (v) => (sheet.name = v))
+    if (location) location.title = tr("Папка для нового листа")
+    field(top, tr("Имя"), sheet.name, (v) => (sheet.name = v))
     const portraitLabel = top.createEl("label")
-    portraitLabel.createSpan({ text: "Портрет" })
+    portraitLabel.createSpan({ text: tr("Портрет") })
     const previous = file ? plugin.portraitPath(file) : ""
-    const portrait = select(portraitLabel, [["", "Без портрета"], ...imageChoices(plugin.app)], previous)
+    const portrait = select(portraitLabel, [["", tr("Без портрета")], ...imageChoices(plugin.app)], previous)
     if (previous && !portrait.value)
       portrait.createEl("option", { value: previous, text: previous }).selected = true
-    for (const key of profileKeys) field(top, key, sheet.profile[key] ?? "", (v) => (sheet.profile[key] = v))
+    for (const key of profileKeys)
+      field(top, term(key), sheet.profile[key] ?? "", (v) => (sheet.profile[key] = v))
     const stats = tab("Параметры")
     stats.createDiv({
       cls: "ga-hint",
-      text: "Число или диапазон, например 8–12. Пустое поле берёт расчётное значение. Для шаблона оставьте текущие HP и FP пустыми."
+      text: tr(
+        "Число или диапазон, например 8–12. Пустое поле берёт расчётное значение. Для шаблона оставьте текущие HP и FP пустыми."
+      )
     })
     const grid = stats.createDiv({ cls: "ga-grid" })
     const hints: Record<string, string> = {
@@ -438,14 +447,14 @@ export async function editSheet(plugin: GurpsAtlas, file?: TFile, initial = "П�
       HP: "ST",
       FP: "HT",
       Скорость: "(DX + HT) / 4",
-      Ход: "⌊Скорость⌋",
-      Уклонение: "⌊Скорость⌋ + 3"
+      Ход: tr("⌊Скорость⌋"),
+      Уклонение: tr("⌊Скорость⌋ + 3")
     }
     const current: Record<string, HTMLInputElement> = {}
     for (const key of attributes) {
       field(
         grid,
-        key,
+        statName(key),
         sheet.stats[key] ?? "",
         (v) => {
           sheet.stats[key] = v
@@ -458,8 +467,8 @@ export async function editSheet(plugin: GurpsAtlas, file?: TFile, initial = "П�
         hints[key] ?? "10"
       )
     }
-    current.HP = field(grid, "Текущие HP", sheet.hp, (v) => (sheet.hp = v), "Максимум")
-    current.FP = field(grid, "Текущие FP", sheet.fp, (v) => (sheet.fp = v), "Максимум")
+    current.HP = field(grid, tr("Текущие HP"), sheet.hp, (v) => (sheet.hp = v), tr("Максимум"))
+    current.FP = field(grid, tr("Текущие FP"), sheet.fp, (v) => (sheet.fp = v), tr("Максимум"))
     const summary = dialog.form.createDiv({ cls: "ga-summary" })
     const warnings = dialog.form.createDiv({ cls: "ga-warnings" })
     const preview = () => {
@@ -468,7 +477,7 @@ export async function editSheet(plugin: GurpsAtlas, file?: TFile, initial = "П�
         const high = instantiate(sheet, () => 1 - Number.EPSILON)
         const value = (k: string) =>
           sample.stats[k] + (sample.stats[k] === high.stats[k] ? "" : "–" + high.stats[k])
-        summary.setText(attributes.map((k) => k + " " + value(k)).join(" · "))
+        summary.setText(attributes.map((k) => statName(k) + " " + value(k)).join(" · "))
         warnings.setText(sample.warnings.join("\n"))
         const all = groups.flatMap((g) => sheet.lists[g])
         for (const el of pages.querySelectorAll<HTMLElement>(".ga-level")) {
@@ -490,38 +499,38 @@ export async function editSheet(plugin: GurpsAtlas, file?: TFile, initial = "П�
       page.createDiv({
         cls: "ga-hint",
         text:
-          "Уровень — число, диапазон или зависимость от характеристики, например DX+2." +
-          (group === "Атаки" ? " Урон — например 2d6+1." : "")
+          tr("Уровень — число, диапазон или зависимость от характеристики, например DX+2.") +
+          (group === "Атаки" ? tr(" Урон — например 2d6+1.") : "")
       })
       entries(plugin, page, sheet.lists[group], sheet, group === "Атаки", preview)
     }
-    lines(plugin, tab("Черты"), sheet.traits, "Черта · ур. 1", sheet, preview)
-    lines(plugin, tab("Снаряжение"), sheet.gear, "Предмет и количество", sheet, preview)
+    lines(plugin, tab("Черты"), sheet.traits, tr("Черта · ур. 1"), sheet, preview)
+    lines(plugin, tab("Снаряжение"), sheet.gear, tr("Предмет и количество"), sheet, preview)
     const effects = tab("Модификаторы", () => effectsPanel(plugin, effects, sheet, preview))
     preview()
     const page = tab("Дневник")
-    const notes = page.createEl("textarea", { placeholder: "Биография, цели и заметки мастера" })
+    const notes = page.createEl("textarea", { placeholder: tr("Биография, цели и заметки мастера") })
     notes.value = sheet.notes
     activeTab?.click()
-    dialog.submit("Сохранить лист", async () => {
-      if (!sheet.name || /[\r\n]/.test(sheet.name)) throw Error("Укажите имя на вкладке «Персонаж»")
+    dialog.submit(tr("Сохранить лист"), async () => {
+      if (!sheet.name || /[\r\n]/.test(sheet.name)) throw Error(tr("Укажите имя на вкладке «Персонаж»"))
       for (const group of groups) {
         for (const entry of sheet.lists[group]) {
           if (!activeName(entry.name) || /[=\r\n]/.test(entry.name) || !entry.value)
-            throw Error(group + " — заполните название и уровень каждой строки")
+            throw Error(term(group) + tr(" — заполните название и уровень каждой строки"))
         }
       }
       sheet.notes = notes.value
       if ([...sheet.traits, ...sheet.gear].some((t) => !traitName(t)))
-        throw Error("Заполните или удалите пустые строки черт и снаряжения")
+        throw Error(tr("Заполните или удалите пустые строки черт и снаряжения"))
       if (sheet.effects.some((e) => !Number.isFinite(e.amount)))
-        throw Error("Проверьте значения модификаторов")
+        throw Error(tr("Проверьте значения модификаторов"))
       instantiate(sheet, () => 0)
       instantiate(sheet, () => 1 - Number.EPSILON)
       if (file) {
         await vault.process(file, (text) => {
           if (text !== original)
-            throw Error("Заметка изменилась. Откройте редактор заново, чтобы сохранить внешние правки.")
+            throw Error(tr("Заметка изменилась. Откройте редактор заново, чтобы сохранить внешние правки."))
           const updated = parsed.write(sheet)
           if (previous === portrait.value) return updated
           const newline = updated.includes("\r\n") ? "\r\n" : "\n"
@@ -533,7 +542,7 @@ export async function editSheet(plugin: GurpsAtlas, file?: TFile, initial = "П�
             .replace(/^---\r?\n/, (start) => start + prop)
             .replace(/^# [^\n]*\n(?:\r?\n)?/m, (title) => title + embed)
         })
-        new Notice("Лист сохранён")
+        new Notice(tr("Лист сохранён"))
       } else {
         const path = await plugin.sheetPath(sheet.name, location?.value)
         const saved = await vault.create(
@@ -549,24 +558,24 @@ export async function editSheet(plugin: GurpsAtlas, file?: TFile, initial = "П�
 }
 
 export function sheetPicker(plugin: GurpsAtlas) {
-  const dialog = new Dialog(plugin.app, "Редактор персонажей")
+  const dialog = new Dialog(plugin.app, tr("Редактор персонажей"))
   const list = plugin.app.vault.getMarkdownFiles().filter((f) => plugin.sheetId(f))
   const choice = select(
     dialog.form,
-    list.sort((a, b) => a.path.localeCompare(b.path, "ru")).map((f) => [f.path, f.path.slice(0, -3)]),
+    list.sort((a, b) => a.path.localeCompare(b.path, locale())).map((f) => [f.path, f.path.slice(0, -3)]),
     list[0]?.path ?? ""
   )
   if (!list.length) choice.remove()
-  button(dialog.form, "Создать лист", "user-plus", () => {
+  button(dialog.form, tr("Создать лист"), "user-plus", () => {
     dialog.close()
     void editSheet(plugin)
   })
-  button(dialog.form, "Импорт из GMentor", "download", () => {
+  button(dialog.form, tr("Импорт из GMentor"), "download", () => {
     dialog.close()
     plugin.character(true)
   })
   if (list.length)
-    dialog.submit("Редактировать", () =>
+    dialog.submit(tr("Редактировать"), () =>
       editSheet(
         plugin,
         list.find((f) => f.path === choice.value)

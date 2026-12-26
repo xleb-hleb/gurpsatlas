@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts"
 import { App, Modal, Notice, setIcon } from "obsidian"
 
 export function asyncAction(action: () => Promise<void>) {
@@ -49,7 +50,7 @@ export function asNumber(input: HTMLInputElement, min = -10000, max = 10000, int
   const n = Number(input.value.trim().replace(",", "."))
   if (!input.value.trim() || !Number.isFinite(n) || n < min || n > max || (integer && !Number.isInteger(n))) {
     input.focus()
-    throw Error("Введите " + (integer ? "целое " : "") + "число от " + min + " до " + max)
+    throw Error(tr("Введите ") + (integer ? tr("целое ") : "") + tr("число от ") + min + tr(" до ") + max)
   }
   return n
 }
@@ -79,7 +80,7 @@ export class Dialog extends Modal {
   }
   submit(title: string, action: () => void | Promise<void>, danger = false) {
     const footer = this.form.createDiv({ cls: "ga-actions" })
-    button(footer, "Отмена", "", () => this.close())
+    button(footer, tr("Отмена"), "", () => this.close())
     const submit = footer.createEl("button", {
       text: title,
       type: "submit",
@@ -103,7 +104,7 @@ export class Dialog extends Modal {
 }
 
 export function confirmAction(app: App, message: string, action: () => void) {
-  const dialog = new Dialog(app, "Подтверждение")
+  const dialog = new Dialog(app, tr("Подтверждение"))
   dialog.help(message)
-  dialog.submit("Удалить", action, true)
+  dialog.submit(tr("Удалить"), action, true)
 }

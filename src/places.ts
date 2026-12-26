@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts"
 import type { Point } from "./model.ts"
 
 export type Place = { map: string; point: Point; zoom: number; pin?: string }
@@ -27,6 +28,6 @@ export function parsePlace(params: Record<string, unknown>): Place {
     !map ||
     !(point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1 && factor >= 0.3 && factor <= 25000)
   )
-    throw Error("Некорректная ссылка на карту")
+    throw Error(tr("Некорректная ссылка на карту"))
   return { map, point, zoom: factor, pin: typeof pin === "string" ? pin : undefined }
 }

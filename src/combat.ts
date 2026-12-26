@@ -1,3 +1,4 @@
+import { tr, term } from "./i18n.ts"
 import { arrive } from "./encounters.ts"
 import { check, position, stopAt, type Actor, type Scene, type Point, type Campaign } from "./model.ts"
 import { inactive } from "./rules.ts"
@@ -31,8 +32,8 @@ export function stance(a: Actor): Stance {
 export function labels(a: Actor) {
   const s = stance(a)
   return [
-    s.maneuver === maneuvers[0] ? "" : s.maneuver,
-    s.posture === postures[0] ? "" : s.posture,
+    s.maneuver === maneuvers[0] ? "" : term(s.maneuver),
+    s.posture === postures[0] ? "" : term(s.posture),
     a.instance?.status,
     ...s.effects.map((e) => e.name + (e.remaining ? " · " + e.remaining : ""))
   ]
@@ -64,7 +65,7 @@ export function advance(data: Campaign, map: Scene) {
     for (const wave of map.waves ?? []) {
       if (--wave.delay > 0) continue
       arrive(map, wave)
-      record(map, wave.name + " · подкрепление · " + wave.actors.length)
+      record(map, wave.name + tr(" · подкрепление · ") + wave.actors.length)
     }
   }
   const next = wrap ? order(map)[0] : actors[i + 1]
@@ -73,7 +74,7 @@ export function advance(data: Campaign, map: Scene) {
     next.stance.maneuver = maneuvers[0]
     next.stance.effects = next.stance.effects.filter((e) => {
       if (e.remaining === undefined || --e.remaining > 0) return true
-      record(map, next.name + " · снято «" + e.name + "»")
+      record(map, next.name + tr(" · снято «") + e.name + "»")
       return false
     })
   }
@@ -93,12 +94,12 @@ export function adjustments(map: Scene) {
 export function sum(items: Adjustment[]) {
   return items.reduce((total, x) => total + (x.on ? x.value : 0), 0)
 }
+export const checkStats = ["PER", "WILL", "ST", "DX", "IQ", "HT", "Уклонение"]
 export function checks(actor: Actor) {
   const values = new Map<string, number>()
   const s = actor.instance
   if (s) {
-    for (const k of ["PER", "WILL", "ST", "DX", "IQ", "HT", "Уклонение"])
-      if (Number.isFinite(s.stats[k])) values.set(k, s.stats[k])
+    for (const k of checkStats) if (Number.isFinite(s.stats[k])) values.set(k, s.stats[k])
     for (const row of s.rolls) if (!row.name.startsWith(inactive)) values.set(row.name, +row.value)
   }
   return values
@@ -157,7 +158,7 @@ export function injury(raw: number, dr: number, kind: Damage, area: Area, hp: nu
 }
 export function applyStrike(map: Scene, target: Actor, loss: number, description: string) {
   if (!target.instance || !map.actors.includes(target) || !Number.isInteger(loss) || loss < 0)
-    throw Error("Проверьте цель и урон")
+    throw Error(tr("Проверьте цель и урон"))
   const before = target.instance.hp
   target.instance.hp -= loss
   if (loss) (map.battle ??= {}).last = { actor: target.id, before, after: target.instance.hp, description }
@@ -168,10 +169,10 @@ export function undoStrike(map: Scene) {
   if (!hit) return
   const state = map.actors.find((a) => a.id === hit.actor)?.instance
   if (!state || state.hp !== hit.after)
-    throw Error("HP цели уже изменились или жетон удалён. Отмена недоступна.")
+    throw Error(tr("HP цели уже изменились или жетон удалён. Отмена недоступна."))
   state.hp = hit.before
   delete map.battle!.last
-  record(map, "Отменено · " + hit.description)
+  record(map, tr("Отменено · ") + hit.description)
 }
 
 // Preserve earlier travel. All drags at the same instant share a single zero-duration leg.

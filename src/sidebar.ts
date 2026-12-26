@@ -1,3 +1,5 @@
+import { relationsDialog } from "./relations-ui"
+import { locale, tr } from "./i18n.ts"
 import { colorPicker, tint } from "./colors"
 import { encounters } from "./encounter-ui"
 import { library } from "./library"
@@ -16,11 +18,11 @@ function emptySheet(name: string) {
 }
 
 export function newCharacter(plugin: GurpsAtlas, folder?: TFolder) {
-  const d = new Dialog(plugin.app, "Новый лист персонажа")
-  const input = d.input("Имя персонажа", "", "Новый персонаж")
-  d.help("Папка · " + (folder?.path ?? "Персонажи"))
-  d.submit("Создать лист", async () => {
-    const name = input.value.trim() || "Новый персонаж"
+  const d = new Dialog(plugin.app, tr("Новый лист персонажа"))
+  const input = d.input(tr("Имя персонажа"), "", tr("Новый персонаж"))
+  d.help(tr("Папка · ") + (folder?.path ?? plugin.folder("Персонажи")))
+  d.submit(tr("Создать лист"), async () => {
+    const name = input.value.trim() || tr("Новый персонаж")
     const path = await plugin.sheetPath(name, folder?.path)
     const file = await plugin.app.vault.create(path + ".md", emptySheet(name))
     await plugin.openNote(file.path, "tab")
@@ -30,7 +32,7 @@ export function newCharacter(plugin: GurpsAtlas, folder?: TFolder) {
 async function convert(plugin: GurpsAtlas, file: TFile) {
   try {
     await plugin.app.vault.process(file, (text) => {
-      if (text.trim()) throw Error("В заметке уже есть текст. Создайте отдельный лист.")
+      if (text.trim()) throw Error(tr("В заметке уже есть текст. Создайте отдельный лист."))
       return emptySheet(file.basename)
     })
     await plugin.openNote(file.path, "tab")
@@ -52,9 +54,9 @@ export function registerNavigation(plugin: GurpsAtlas) {
     }
     if (reveal) await ws.revealLeaf(leaf)
   }
-  plugin.addRibbonIcon("panels-top-left", "GURPS · Панель мастера", () => void show())
-  plugin.addCommand({ id: "panel", name: "Открыть панель мастера", callback: () => void show() })
-  plugin.addCommand({
+  plugin.panelIcon = plugin.addRibbonIcon("panels-top-left", tr("GURPS · Панель мастера"), () => void show())
+  plugin.localizedCommand({ id: "panel", name: "Открыть панель мастера", callback: () => void show() })
+  plugin.localizedCommand({
     id: "blank",
     name: "Создать пустой лист персонажа",
     callback: () => newCharacter(plugin)
@@ -65,7 +67,7 @@ export function registerNavigation(plugin: GurpsAtlas) {
       const folder = target instanceof TFolder ? target : target.parent
       menu.addItem((i) =>
         i
-          .setTitle("Создать пустой лист GURPS")
+          .setTitle(tr("Создать пустой лист GURPS"))
           .setIcon("user-plus")
           .setSection("action")
           .onClick(() => newCharacter(plugin, folder ?? undefined))
@@ -74,14 +76,14 @@ export function registerNavigation(plugin: GurpsAtlas) {
       if (plugin.sheetId(target))
         menu.addItem((i) =>
           i
-            .setTitle("Редактировать персонажа")
+            .setTitle(tr("Редактировать персонажа"))
             .setIcon("user-pen")
             .onClick(() => void editSheet(plugin, target))
         )
       else if (!target.stat.size)
         menu.addItem((i) =>
           i
-            .setTitle("Превратить в лист GURPS")
+            .setTitle(tr("Превратить в лист GURPS"))
             .setIcon("book-user")
             .onClick(() => void convert(plugin, target))
         )
@@ -93,7 +95,7 @@ export function registerNavigation(plugin: GurpsAtlas) {
       if (file && !editor.getValue().trim())
         menu.addItem((i) =>
           i
-            .setTitle("Превратить в лист GURPS")
+            .setTitle(tr("Превратить в лист GURPS"))
             .setIcon("book-user")
             .onClick(() => void convert(plugin, file))
         )
@@ -117,9 +119,9 @@ export class Sidebar extends ItemView {
     return "panels-top-left"
   }
   getDisplayText() {
-    return "GURPS · Панель мастера"
+    return tr("GURPS · Панель мастера")
   }
-  async onOpen() {
+  render() {
     const root = this.contentEl
     root.empty()
     root.addClass("ga-side")
@@ -127,27 +129,32 @@ export class Sidebar extends ItemView {
     brand.createEl("strong", { text: "GURPS" })
     brand.createSpan({ text: "Atlas" })
     const nav = root.createDiv({ cls: "ga-nav" })
-    button(nav, "Карта мира", "map", () => void this.plugin.show())
-    button(nav, "Доска мастера", "panels-top-left", () => void this.plugin.board())
-    button(nav, "План кампании", "gantt-chart", () => void showPlan(this.plugin))
-    button(nav, "Встречи", "swords", () => encounters(this.plugin))
-    button(nav, "Редактор листов", "book-user", () => sheetPicker(this.plugin))
-    button(nav, "Библиотека", "library", () => library(this.plugin))
-    button(nav, "Бросить кубики", "dices", () => this.plugin.dice())
+    button(nav, tr("Карта мира"), "map", () => void this.plugin.show())
+    button(nav, tr("Доска мастера"), "panels-top-left", () => void this.plugin.board())
+    button(nav, tr("План кампании"), "gantt-chart", () => void showPlan(this.plugin))
+    button(nav, tr("Встречи"), "swords", () => encounters(this.plugin))
+    button(nav, tr("Редактор листов"), "book-user", () => sheetPicker(this.plugin))
+    button(nav, tr("Библиотека"), "library", () => library(this.plugin))
+    button(nav, tr("Фракции"), "network", () => relationsDialog(this.plugin))
+    button(nav, tr("Бросить кубики"), "dices", () => this.plugin.dice())
     const actions = root.createDiv({ cls: "ga-side-actions" })
-    button(actions, "Создать лист", "user-plus", () => void editSheet(this.plugin)).addClass("mod-cta")
-    button(actions, "Импорт из GMentor", "download", () => this.plugin.character(true))
+    button(actions, tr("Создать лист"), "user-plus", () => void editSheet(this.plugin)).addClass("mod-cta")
+    button(actions, tr("Импорт из GMentor"), "download", () => this.plugin.character(true))
     const heading = root.createDiv({ cls: "ga-directory" })
-    heading.createEl("strong", { text: "Персонажи", cls: "ga-caption" })
-    button(heading, "Новая папка", "folder-plus", () => this.createDir(), true)
-    this.dropTarget(heading, "Персонажи")
+    heading.createEl("strong", { text: tr("Персонажи"), cls: "ga-caption" })
+    button(heading, tr("Новая папка"), "folder-plus", () => this.createDir(), true)
+    this.dropTarget(heading, this.plugin.folder("Персонажи"))
     this.search = root.createEl("input", {
       type: "search",
-      placeholder: "Найти персонажа",
-      attr: { "aria-label": "Поиск персонажей" }
+      placeholder: tr("Найти персонажа"),
+      attr: { "aria-label": tr("Поиск персонажей") }
     })
     this.list = root.createDiv({ cls: "ga-side-list" })
     this.search.oninput = () => this.update()
+    this.update()
+  }
+  async onOpen() {
+    this.render()
     this.registerEvent(
       this.app.metadataCache.on("changed", (file) => {
         if (this.plugin.sheetId(file) || this.files.has(file)) this.update()
@@ -162,21 +169,20 @@ export class Sidebar extends ItemView {
     this.registerEvent(this.app.vault.on("rename", () => this.update()))
     this.registerEvent(this.app.workspace.on("file-open", () => this.update()))
     this.registerEvent(this.app.metadataCache.on("resolved", () => this.update()))
-    this.update()
   }
   private files = new Set<TFile>()
   private closed = new Set<string>()
-  private createDir(parent = "Персонажи") {
-    const d = new Dialog(this.app, "Новая папка персонажей")
-    const name = d.input("Название")
+  private createDir(parent = this.plugin.folder("Персонажи")) {
+    const d = new Dialog(this.app, tr("Новая папка персонажей"))
+    const name = d.input(tr("Название"))
     const color = colorPicker(d)
-    d.help("Внутри · " + parent)
-    d.submit("Создать", async () => {
+    d.help(tr("Внутри · ") + parent)
+    d.submit(tr("Создать"), async () => {
       const value = name.value.trim()
       if (!value || /[\\/:*?"<>|[\]#^\p{Cc}]/u.test(value) || value.startsWith(".") || value.endsWith("."))
-        throw Error("Проверьте название папки")
+        throw Error(tr("Проверьте название папки"))
       const path = parent + "/" + value
-      if (this.app.vault.getAbstractFileByPath(path)) throw Error("Папка уже существует")
+      if (this.app.vault.getAbstractFileByPath(path)) throw Error(tr("Папка уже существует"))
       if (!this.app.vault.getAbstractFileByPath(parent)) await this.app.vault.createFolder(parent)
       this.closed.delete(parent)
       await this.app.vault.createFolder(path)
@@ -194,7 +200,7 @@ export class Sidebar extends ItemView {
   private async move(f: TFile, dir: string) {
     const path = dir + "/" + f.name
     if (f.path === path) return
-    if (this.app.vault.getAbstractFileByPath(path)) throw Error("В этой папке уже есть " + f.name)
+    if (this.app.vault.getAbstractFileByPath(path)) throw Error(tr("В этой папке уже есть ") + f.name)
     if (!this.app.vault.getAbstractFileByPath(dir)) await this.app.vault.createFolder(dir)
     this.closed.delete(dir)
     await this.app.fileManager.renameFile(f, path)
@@ -221,49 +227,49 @@ export class Sidebar extends ItemView {
     const menu = new Menu()
     menu.addItem((i) =>
       i
-        .setTitle("Переместить в папку")
+        .setTitle(tr("Переместить в папку"))
         .setIcon("folder-input")
         .onClick(() => {
-          const d = new Dialog(this.app, "Переместить · " + file.basename)
+          const d = new Dialog(this.app, tr("Переместить · ") + file.basename)
           const folders = new Set([
-            "Персонажи",
+            this.plugin.folder("Персонажи"),
             ...this.app.vault
               .getAllFolders()
-              .filter((f) => f.path.startsWith("Персонажи/"))
+              .filter((f) => f.path.startsWith(this.plugin.folder("Персонажи") + "/"))
               .map((f) => f.path)
           ])
           const dest = d.pick(
-            "Папка",
+            tr("Папка"),
             [...folders].sort().map((v) => [v, v]),
-            "Персонажи"
+            this.plugin.folder("Персонажи")
           )
-          d.submit("Переместить", () => this.move(file, dest.value))
+          d.submit(tr("Переместить"), () => this.move(file, dest.value))
         })
     )
     menu.addItem((i) =>
       i
-        .setTitle("Удалить персонажа")
+        .setTitle(tr("Удалить персонажа"))
         .setIcon("trash-2")
         .onClick(() => {
-          const d = new Dialog(this.app, "Удалить персонажа?")
+          const d = new Dialog(this.app, tr("Удалить персонажа?"))
           const original = file.path
           const count = this.plugin.data.maps
             .flatMap((m) => m.actors)
             .filter((a) => a.file === file.path || a.sheetId === this.plugin.sheetId(file)).length
           d.help(
-            "Файл «" +
+            tr("Файл «") +
               original +
-              "» будет удалён согласно настройкам Obsidian. Портрет останется." +
+              tr("» будет удалён согласно настройкам Obsidian. Портрет останется.") +
               (count
-                ? " Токены на картах (" + count + ") сохранят параметры, но потеряют связь с листом."
+                ? tr(" Токены на картах (") + count + tr(") сохранят параметры, но потеряют связь с листом.")
                 : "")
           )
           d.submit(
-            "Удалить лист",
+            tr("Удалить лист"),
             async () => {
               if (this.app.vault.getFileByPath(original) !== file || !this.plugin.sheetId(file))
-                throw Error("Лист был изменён или перемещён")
-              if (!(await this.app.fileManager.trashFile(file))) throw Error("Не удалось удалить лист")
+                throw Error(tr("Лист был изменён или перемещён"))
+              if (!(await this.app.fileManager.trashFile(file))) throw Error(tr("Не удалось удалить лист"))
               this.update()
               this.plugin.refresh()
             },
@@ -278,9 +284,11 @@ export class Sidebar extends ItemView {
     const files = this.app.vault.getMarkdownFiles().filter((f) => this.plugin.sheetId(f))
     this.files = new Set(files)
     this.list.empty()
-    const folders = this.app.vault.getAllFolders().filter((f) => f.path.startsWith("Персонажи/"))
+    const folders = this.app.vault
+      .getAllFolders()
+      .filter((f) => f.path.startsWith(this.plugin.folder("Персонажи") + "/"))
     const paths = new Map<string, HTMLElement>([
-      ["Персонажи", this.list],
+      [this.plugin.folder("Персонажи"), this.list],
       ["/", this.list]
     ])
     const branch = (dir: string): HTMLElement => {
@@ -302,25 +310,25 @@ export class Sidebar extends ItemView {
       tint(head, color)
       button(
         head,
-        "Цвет папки",
+        tr("Цвет папки"),
         "palette",
         () => {
-          const d = new Dialog(this.app, "Цвет · " + dir.slice(slash + 1))
+          const d = new Dialog(this.app, tr("Цвет · ") + dir.slice(slash + 1))
           const pick = colorPicker(d, color)
-          d.submit("Сохранить", () => this.folderColor(dir, pick()))
+          d.submit(tr("Сохранить"), () => this.folderColor(dir, pick()))
         },
         true
       )
       this.dropTarget(head, dir)
-      if (dir.startsWith("Персонажи/")) {
+      if (dir.startsWith(this.plugin.folder("Персонажи") + "/")) {
         button(
           head,
-          "Пустой лист в папке",
+          tr("Пустой лист в папке"),
           "user-plus",
           () => newCharacter(this.plugin, this.app.vault.getFolderByPath(dir) ?? undefined),
           true
         )
-        button(head, "Вложенная папка", "folder-plus", () => this.createDir(dir), true)
+        button(head, tr("Вложенная папка"), "folder-plus", () => this.createDir(dir), true)
       }
       const inner = wrap.createDiv({ cls: "ga-people" })
       inner.hidden = !!collapsed
@@ -328,8 +336,8 @@ export class Sidebar extends ItemView {
       return inner
     }
     if (!query)
-      for (const folder of folders.sort((a, b) => a.path.localeCompare(b.path, "ru"))) branch(folder.path)
-    for (const f of files.sort((a, b) => a.path.localeCompare(b.path, "ru"))) {
+      for (const folder of folders.sort((a, b) => a.path.localeCompare(b.path, locale()))) branch(folder.path)
+    for (const f of files.sort((a, b) => a.path.localeCompare(b.path, locale()))) {
       if (!f.path.slice(0, -3).toLowerCase().includes(query)) continue
       const row = branch(f.parent?.path ?? "/").createDiv({ cls: "ga-person" })
       row.draggable = true
@@ -345,14 +353,14 @@ export class Sidebar extends ItemView {
       if (portrait) avatar.createEl("img", { attr: { src: this.app.vault.getResourcePath(portrait) } })
       else avatar.setText(f.basename.slice(0, 1).toUpperCase())
       open.prepend(avatar)
-      button(row, "Редактировать · " + f.basename, "pencil", () => void editSheet(this.plugin, f), true)
-      const more = button(row, "Действия · " + f.basename, "ellipsis", () => {}, true)
+      button(row, tr("Редактировать · ") + f.basename, "pencil", () => void editSheet(this.plugin, f), true)
+      const more = button(row, tr("Действия · ") + f.basename, "ellipsis", () => {}, true)
       more.onclick = (e) => this.menu(f, e)
     }
     if (!this.list.children.length)
       this.list.createDiv({
         cls: "ga-hint",
-        text: query ? "Совпадений нет" : "Создайте первый лист или импортируйте персонажа."
+        text: query ? tr("Совпадений нет") : tr("Создайте первый лист или импортируйте персонажа.")
       })
   }
 }

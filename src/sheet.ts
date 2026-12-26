@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts"
 import { record, listOf, strings, effect, isEntry } from "./validation.ts"
 import { syncFolders, type Organization } from "./folders.ts"
 import {
@@ -88,14 +89,15 @@ export function parseEntry(line: string): Entry | null {
 
 export function damageDice(s: string) {
   const match = s.replace(/\s/g, "").match(/^(\d{0,3})[dд]6?([+-]\d+)?$/i)
-  if (!match || +(match[1] || 1) < 1 || +(match[1] || 1) > 100) throw Error("Урон указывается в виде 2d6+1")
+  if (!match || +(match[1] || 1) < 1 || +(match[1] || 1) > 100)
+    throw Error(tr("Урон указывается в виде 2d6+1"))
   return { count: Number(match[1] || 1), modifier: Number(match[2] || 0) }
 }
 
 export function bounds(text: string) {
   const m = text.trim().match(/^(-?\d+)\s*(?:[-–—]\s*(-?\d+))?$/)
   if (!m || +m[1] > +(m[2] ?? m[1]) || Math.abs(+m[1]) > 1e6 || Math.abs(+(m[2] ?? m[1])) > 1e6)
-    throw Error("Укажите число или диапазон по возрастанию, например 8–12")
+    throw Error(tr("Укажите число или диапазон по возрастанию, например 8–12"))
   return { min: +m[1], max: +(m[2] ?? m[1]) }
 }
 
@@ -130,7 +132,7 @@ export function instantiate(sheet: Sheet, random = Math.random): Instance {
   take("Ход", Math.floor(stats.Скорость))
   take("Уклонение", Math.floor(stats.Скорость) + 3)
   take("DR", 0)
-  if (stats.HP < 1 || stats.FP < 0) throw Error("Минимум HP — 1, FP — 0")
+  if (stats.HP < 1 || stats.FP < 0) throw Error(tr("Минимум HP — 1, FP — 0"))
   const entries = groups.flatMap((group) => sheet.lists[group])
   for (const row of entries) if (row.damage) damageDice(row.damage)
   const rolls = resolveLevels(entries, stats, bonuses, value)
@@ -142,13 +144,13 @@ export function instantiate(sheet: Sheet, random = Math.random): Instance {
   for (const row of entries) {
     if (row.name.startsWith(inactive)) continue
     if (row.requires && !requirementMet(row.requires, levels))
-      warnings.push(row.name + " — требуется " + requirementLabel(row.requires))
+      warnings.push(row.name + tr(" — требуется ") + requirementLabel(row.requires))
     const ref = row.value.match(/^@(.+?)([+-]\d+)?$/)
-    if (ref && !levels.has(ref[1])) warnings.push(row.name + " — отключён навык " + ref[1])
+    if (ref && !levels.has(ref[1])) warnings.push(row.name + tr(" — отключён навык ") + ref[1])
   }
   const current = (v: string, key: string) => {
     if (!v) return stats[key]
-    if (!/^-?\d+$/.test(v) || +v > stats[key]) throw Error("Проверьте текущее значение " + key)
+    if (!/^-?\d+$/.test(v) || +v > stats[key]) throw Error(tr("Проверьте текущее значение ") + key)
     return +v
   }
   return {
@@ -234,7 +236,7 @@ export function sheetRegion(text: string) {
   if (!start) return
   const offset = start.index + start[0].length
   const end = new RegExp("^" + start[1] + "[ \\t]*(?=\\r?$)", "m").exec(text.slice(offset))
-  if (!end) throw Error("Блок листа персонажа не закрыт")
+  if (!end) throw Error(tr("Блок листа персонажа не закрыт"))
   return {
     before: text.slice(0, start.index),
     body: text.slice(offset, offset + end.index),
@@ -289,7 +291,7 @@ function readFields(text: string, fallback: string) {
     }
     if (line.startsWith(metaPrefix) && line.endsWith("%%")) {
       const metadata: unknown = JSON.parse(line.slice(metaPrefix.length, -2))
-      if (!validRules(metadata)) throw Error("Проверьте данные правил в блоке gurps-rules")
+      if (!validRules(metadata)) throw Error(tr("Проверьте данные правил в блоке gurps-rules"))
       rules = metadata
       slots.set(i, "metadata")
       return
@@ -339,7 +341,7 @@ function readFields(text: string, fallback: string) {
       slots.set(i, section)
     }
   })
-  if ((fence && checks) || frontmatter) throw Error("Сначала закройте блок кода или свойства в заметке")
+  if ((fence && checks) || frontmatter) throw Error(tr("Сначала закройте блок кода или свойства в заметке"))
   if (rules) {
     sheet.effects = rules.effects
     if (rules.organization) {

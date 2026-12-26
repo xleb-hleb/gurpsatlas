@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts"
 import type { Point, Scene } from "./model"
 import { scaleStep, rowHeight, project, metres, type Frame, type Patch, type Measure } from "./geometry"
 export type Tool = "hand" | "ruler" | "radius" | "cone" | "reveal" | "hide"
@@ -96,7 +97,8 @@ export function draft(ctx: CanvasRenderingContext2D, f: Frame, points: Point[], 
   ctx.restore()
 }
 
-export const lengthLabel = (m: number) => (m < 1000 ? +m.toFixed(2) + " м" : +(m / 1000).toFixed(3) + " км")
+export const lengthLabel = (m: number) =>
+  m < 1000 ? +m.toFixed(2) + tr(" м") : +(m / 1000).toFixed(3) + tr(" км")
 export function measure(ctx: CanvasRenderingContext2D, f: Frame, map: Scene, mark: Measure) {
   const a = project(f, mark.from),
     b = project(f, mark.to),

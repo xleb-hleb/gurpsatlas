@@ -1,3 +1,4 @@
+import { tr, term, locale } from "./i18n.ts"
 import { sceneLabel } from "./buildings"
 import { report, inWindow, type SessionRow } from "./session"
 import { placeLink } from "./places"
@@ -10,7 +11,7 @@ import { button, Dialog, select, type Choice } from "./ui"
 export const PLAN = "gurps-plan"
 const kinds = ["Событие", "Задание", "Сцена", "Улика", "Заметка", "Вопрос"]
 const states = ["В планах", "В процессе", "Готово", "Отменено"]
-const options = (a: string[]): Choice[] => a.map((v) => [v, v])
+const options = (a: string[]): Choice[] => a.map((v) => [v, term(v)])
 type Row = {
   file?: TFile
   title: string
@@ -26,7 +27,7 @@ type Row = {
 
 function dateText(epoch: string, n: number) {
   const [date, time] = isoMinute(epoch, n).split("T")
-  return date.split("-").reverse().join(".") + " " + time
+  return (locale() === "en" ? date : date.split("-").reverse().join(".")) + " " + time
 }
 
 export function collect(p: GurpsAtlas) {
@@ -40,7 +41,7 @@ export function collect(p: GurpsAtlas) {
       rows.push({
         file,
         title: String(fm["gm-title"] || file.basename),
-        track: String(fm["gm-track"] || "Основная линия"),
+        track: String(fm["gm-track"] || tr("Основная линия")),
         kind: String(fm["gm-kind"]),
         status: String(fm["gm-status"] || states[0]),
         map: String(fm["gm-map"] || ""),
@@ -57,7 +58,7 @@ export function collect(p: GurpsAtlas) {
     if (c.at === undefined) continue
     rows.push({
       title: c.title,
-      track: "Журнал доски",
+      track: tr("Журнал доски"),
       kind: kinds[0],
       status: states[2],
       map: c.map,
@@ -72,32 +73,32 @@ export function collect(p: GurpsAtlas) {
 }
 
 export function planDialog(p: GurpsAtlas, kind: string, existing?: Row, track = "", minute = p.data.minute) {
-  const d = new Dialog(p.app, existing ? "Изменить запись" : "План кампании · " + kind)
+  const d = new Dialog(p.app, existing ? tr("Изменить запись") : tr("План кампании · ") + term(kind))
   d.modalEl.addClass("ga-plan-modal")
   const epoch = p.data.epoch!
-  const title = d.input("Название", existing?.title)
-  const type = d.pick("Вид", options(kinds), kind)
-  const status = d.pick("Состояние", options(states), existing?.status ?? states[0])
-  const lane = d.input("Сюжетная линия", existing?.track || track || "Основная линия")
+  const title = d.input(tr("Название"), existing?.title)
+  const type = d.pick(tr("Вид"), options(kinds), kind)
+  const status = d.pick(tr("Состояние"), options(states), existing?.status ?? states[0])
+  const lane = d.input(tr("Сюжетная линия"), existing?.track || track || tr("Основная линия"))
   const list = d.form.createEl("datalist", { attr: { id: crypto.randomUUID() } })
   for (const name of new Set(collect(p).rows.map((r) => r.track))) list.createEl("option", { value: name })
   lane.setAttribute("list", list.id)
-  const start = d.input("Начало", isoMinute(epoch, existing?.start ?? minute))
+  const start = d.input(tr("Начало"), isoMinute(epoch, existing?.start ?? minute))
   const end = d.input(
-    "Конец · необязательно",
+    tr("Конец · необязательно"),
     existing && existing.start !== existing.end ? isoMinute(epoch, existing.end) : ""
   )
   start.type = end.type = "datetime-local"
   const map = d.pick(
-    "Карта",
-    [["", "Без карты"], ...p.data.maps.map((m) => [m.id, sceneLabel(p.data, m)] as Choice)],
+    tr("Карта"),
+    [["", tr("Без карты")], ...p.data.maps.map((m) => [m.id, sceneLabel(p.data, m)] as Choice)],
     existing?.map ?? p.data.current
   )
-  const spot = existing ? null : d.pick("Метка для перехода", [["", "Без метки"]])
+  const spot = existing ? null : d.pick(tr("Метка для перехода"), [["", tr("Без метки")]])
   const fillSpots = () => {
     if (!spot) return
     spot.empty()
-    spot.createEl("option", { value: "", text: "Без метки" })
+    spot.createEl("option", { value: "", text: tr("Без метки") })
     const scene = p.data.maps.find((m) => m.id === map.value)
     for (const pin of scene?.pins ?? []) spot.createEl("option", { value: pin.id, text: pin.name })
     spot.parentElement!.hidden = !scene?.pins.length
@@ -109,8 +110,8 @@ export function planDialog(p: GurpsAtlas, kind: string, existing?: Row, track = 
     .getMarkdownFiles()
     .filter((f) => f !== existing?.file)
     .sort((a, b) => a.path.localeCompare(b.path))
-  const add = d.pick("Связать с заметкой", [
-    ["", "Выбрать персонажа, задание или заметку…"],
+  const add = d.pick(tr("Связать с заметкой"), [
+    ["", tr("Выбрать персонажа, задание или заметку…")],
     ...files.map((f) => [f.path, f.path.slice(0, -3)] as Choice)
   ])
   const chips = d.form.createDiv({ cls: "ga-tabs" })
@@ -130,11 +131,11 @@ export function planDialog(p: GurpsAtlas, kind: string, existing?: Row, track = 
   }
   const body = existing
     ? null
-    : d.form.createEl("textarea", { placeholder: "Описание, цели, условия или подсказки для мастера" })
-  if (existing) d.help("Описание и задачи редактируются в самой заметке.")
-  d.submit(existing ? "Сохранить" : "Создать заметку", async () => {
+    : d.form.createEl("textarea", { placeholder: tr("Описание, цели, условия или подсказки для мастера") })
+  if (existing) d.help(tr("Описание и задачи редактируются в самой заметке."))
+  d.submit(existing ? tr("Сохранить") : tr("Создать заметку"), async () => {
     const name = title.value.trim()
-    if (!name || !lane.value.trim()) throw Error("Заполните название и сюжетную линию")
+    if (!name || !lane.value.trim()) throw Error(tr("Заполните название и сюжетную линию"))
     interval(epoch, start.value, end.value)
     const fields = {
       "gm-title": name,
@@ -151,7 +152,7 @@ export function planDialog(p: GurpsAtlas, kind: string, existing?: Row, track = 
         Object.assign(fm, fields)
       })
     } else {
-      const path = await p.sheetPath(name, "Кампания")
+      const path = await p.sheetPath(name, p.folder("Кампания"))
       const meta = stringifyYaml({ tags: ["gurps/campaign"], "gm-id": crypto.randomUUID(), ...fields })
       const chosen = p.data.maps.find((m) => m.id === map.value)?.pins.find((pin) => pin.id === spot?.value)
       const content =
@@ -167,11 +168,11 @@ export function planDialog(p: GurpsAtlas, kind: string, existing?: Row, track = 
             }) + "\n\n"
           : "") +
         (body?.value.trim() || "") +
-        (type.value === "Задание" ? "\n\n## Этапы\n\n- [ ] " : "") +
+        (type.value === "Задание" ? tr("\n\n## Этапы\n\n- [ ] ") : "") +
         "\n"
       await p.app.vault.create(path + ".md", content)
     }
-    new Notice(existing ? "План обновлён" : "В план добавлено · " + name)
+    new Notice(existing ? tr("План обновлён") : tr("В план добавлено · ") + name)
   })
 }
 
@@ -199,7 +200,7 @@ export class Planner extends ItemView {
     super(leaf)
   }
   getDisplayText() {
-    return "План кампании"
+    return tr("План кампании")
   }
   getViewType() {
     return PLAN
@@ -228,26 +229,26 @@ export class Planner extends ItemView {
     root.empty()
     const header = root.createDiv({ cls: "ga-plan-head" })
     header.createEl("h2", { text: this.getDisplayText() })
-    button(header, "Событие", "calendar-plus", () =>
+    button(header, tr("Событие"), "calendar-plus", () =>
       planDialog(this.p, kinds[0], undefined, this.lane, this.base ?? this.p.data.minute)
     ).addClass("mod-cta")
-    button(header, "Задание", "list-plus", () =>
+    button(header, tr("Задание"), "list-plus", () =>
       planDialog(this.p, kinds[1], undefined, this.lane, this.base ?? this.p.data.minute)
     )
-    button(header, "Заметка", "notebook-pen", () =>
+    button(header, tr("Заметка"), "notebook-pen", () =>
       planDialog(this.p, kinds[4], undefined, this.lane, this.base ?? this.p.data.minute)
     )
-    button(header, "Итоги сессии", "notebook-text", () => sessionDialog(this.p))
+    button(header, tr("Итоги сессии"), "notebook-text", () => sessionDialog(this.p))
     const bar = root.createDiv({ cls: "ga-tabs ga-search-controls" })
     const { rows, errors } = collect(this.p)
     const names = [...new Set(rows.map((r) => r.track))]
     if (!names.includes(this.lane)) this.lane = ""
-    const lane = select(bar, [["", "Все линии"], ...options(names)], this.lane)
+    const lane = select(bar, [["", tr("Все линии")], ...names.map((n) => [n, n] as Choice)], this.lane)
     lane.onchange = () => {
       this.lane = lane.value
       this.draw()
     }
-    const status = select(bar, [["", "Все состояния"], ...options(states)], this.filter)
+    const status = select(bar, [["", tr("Все состояния")], ...options(states)], this.filter)
     status.onchange = () => {
       this.filter = status.value
       this.draw()
@@ -255,7 +256,7 @@ export class Planner extends ItemView {
     const search = bar.createEl("input", {
       type: "search",
       value: this.query,
-      placeholder: "Название, вид, связь…"
+      placeholder: tr("Название, вид, связь…")
     })
     search.oninput = () => {
       this.query = search.value
@@ -264,9 +265,9 @@ export class Planner extends ItemView {
     const scale = select(
       bar,
       [
-        ["60", "Часы"],
-        ["1440", "Дни"],
-        ["10080", "Недели"]
+        ["60", tr("Часы")],
+        ["1440", tr("Дни")],
+        ["10080", tr("Недели")]
       ],
       String(this.step)
     )
@@ -277,7 +278,7 @@ export class Planner extends ItemView {
     for (const file of errors)
       button(
         root,
-        "Проверьте даты · " + file.basename,
+        tr("Проверьте даты · ") + file.basename,
         "triangle-alert",
         () => void this.p.openNote(file.path)
       )
@@ -298,7 +299,7 @@ export class Planner extends ItemView {
       (r) =>
         (!this.lane || r.track === this.lane) &&
         (!this.filter || r.status === this.filter) &&
-        [r.title, r.track, r.kind, ...r.links]
+        [r.title, r.track, term(r.kind), ...r.links]
           .join(" ")
           .toLowerCase()
           .includes(this.query.trim().toLowerCase())
@@ -309,12 +310,12 @@ export class Planner extends ItemView {
       this.base = center + by
       this.draw()
     }
-    button(nav, "Назад", "chevron-left", () => shift(-span), true)
+    button(nav, tr("Назад"), "chevron-left", () => shift(-span), true)
     nav.createEl("strong", {
       text: dateText(epoch, left).split(" ")[0] + " — " + dateText(epoch, left + span - 1).split(" ")[0]
     })
-    button(nav, "Вперёд", "chevron-right", () => shift(span), true)
-    button(nav, "Сейчас · " + stamp(data, data.minute, false), "clock", () => {
+    button(nav, tr("Вперёд"), "chevron-right", () => shift(span), true)
+    button(nav, tr("Сейчас · ") + stamp(data, data.minute, false), "clock", () => {
       this.base = undefined
       this.draw()
     })
@@ -322,7 +323,7 @@ export class Planner extends ItemView {
     board.style.setProperty("--ga-cols", String(count))
     const line = (cls = "") => board.createDiv({ cls: "ga-plan-row " + cls })
     const labels = line("ga-plan-labels")
-    labels.createSpan({ text: "Записи · " + visible.length })
+    labels.createSpan({ text: tr("Записи · ") + visible.length })
     const ticks = labels.createDiv({ cls: "ga-plan-ticks" })
     for (let i = 0; i < count; i++) {
       const at = left + this.step * i
@@ -330,22 +331,25 @@ export class Planner extends ItemView {
       const tick = button(ticks, this.step === 60 ? value.slice(-5) : value.slice(0, 5), "", () =>
         planDialog(this.p, kinds[0], undefined, this.lane, at)
       )
-      tick.title = "Добавить событие · " + value
+      tick.title = tr("Добавить событие · ") + value
       tick.toggleClass("is-now", data.minute >= at && data.minute < at + this.step)
     }
     if (!visible.length)
       root.createDiv({
         cls: "ga-empty",
         text: rows.length
-          ? "Нет записей по заданным фильтрам"
-          : "Нажмите на дату или создайте задание. Для параллельного сюжета укажите другое название линии."
+          ? tr("Нет записей по заданным фильтрам")
+          : tr(
+              "Нажмите на дату или создайте задание. Для параллельного сюжета укажите другое название линии."
+            )
       })
     for (const name of new Set(visible.map((r) => r.track))) {
       const section = line("ga-plan-track")
       section.createEl("strong", { text: name })
       const items = visible.filter((r) => r.track === name)
       section.createSpan({
-        text: items.filter((i) => i.status === states[2]).length + " из " + items.length + " завершено"
+        text:
+          items.filter((i) => i.status === states[2]).length + tr(" из ") + items.length + tr(" завершено")
       })
       for (const r of items) {
         const row = line()
@@ -353,7 +357,7 @@ export class Planner extends ItemView {
         const tools = info.createDiv({ cls: "ga-task-name" })
         const open = () => (r.file ? void this.p.openNote(r.file.path, "tab") : void this.p.board())
         button(tools, r.title, r.kind === "Задание" ? "list-checks" : "calendar", open)
-        if (r.file) button(tools, "Изменить запись", "pencil", () => planDialog(this.p, r.kind, r), true)
+        if (r.file) button(tools, tr("Изменить запись"), "pencil", () => planDialog(this.p, r.kind, r), true)
         const scene = data.maps.find((m) => m.id === r.map)
         if (scene)
           button(
@@ -369,17 +373,17 @@ export class Planner extends ItemView {
           )
         button(
           tools,
-          "Перевести часы карты на начало",
+          tr("Перевести часы карты на начало"),
           "clock-arrow-up",
           () => {
-            if (r.start < 0) return void new Notice("Эта дата раньше первого дня кампании")
+            if (r.start < 0) return void new Notice(tr("Эта дата раньше первого дня кампании"))
             this.base = undefined
             this.p.seek(r.start)
           },
           true
         )
         const when = dateText(epoch, r.start) + (r.end !== r.start ? " — " + dateText(epoch, r.end) : "")
-        const meta = info.createEl("small", { text: r.kind + " · " + r.status + " · " + when })
+        const meta = info.createEl("small", { text: term(r.kind) + " · " + term(r.status) + " · " + when })
         meta.title = r.detail || when
         if (r.links.length) {
           const links = info.createDiv({ cls: "ga-task-links" })
@@ -406,7 +410,7 @@ export class Planner extends ItemView {
           const before = r.start < left
           const goto = button(
             area,
-            "Показать · " + dateText(epoch, r.start),
+            tr("Показать · ") + dateText(epoch, r.start),
             before ? "arrow-left" : "arrow-right",
             () => {
               this.base = r.start
@@ -423,34 +427,34 @@ export class Planner extends ItemView {
   }
 }
 export function sessionDialog(p: GurpsAtlas) {
-  const d = new Dialog(p.app, "Итоги сессии")
+  const d = new Dialog(p.app, tr("Итоги сессии"))
   const epoch = p.data.epoch!,
     now = p.data.minute
-  const name = d.input("Название", "Сессия " + isoMinute(epoch, now).split("T")[0])
-  const start = d.input("С", isoMinute(epoch, Math.floor(now / 1440) * 1440))
-  const end = d.input("По", isoMinute(epoch, now))
+  const name = d.input(tr("Название"), tr("Сессия ") + isoMinute(epoch, now).split("T")[0])
+  const start = d.input(tr("С"), isoMinute(epoch, Math.floor(now / 1440) * 1440))
+  const end = d.input(tr("По"), isoMinute(epoch, now))
   start.type = end.type = "datetime-local"
-  const scope = d.pick("Место", [
-    ["", "Вся кампания"],
+  const scope = d.pick(tr("Место"), [
+    ["", tr("Вся кампания")],
     ...p.data.maps.map((m) => [m.id, sceneLabel(p.data, m)] as Choice)
   ])
   const info = d.help("")
   const extra = d.form.createEl("textarea", {
-    placeholder: "Дополнительные открытые вопросы, по одному в строке"
+    placeholder: tr("Дополнительные открытые вопросы, по одному в строке")
   })
   function read() {
-    if (!end.value) throw Error("Укажите конец сессии")
+    if (!end.value) throw Error(tr("Укажите конец сессии"))
     const range = interval(epoch, start.value, end.value)
     const { rows, errors } = collect(p)
     const result = rows.filter(
       (r) => (!scope.value || r.map === scope.value) && inWindow(r, range.start, range.end)
     )
     info.setText(
-      "Записей за интервал · " +
+      tr("Записей за интервал · ") +
         result.length +
-        " · заданий " +
+        tr(" · заданий ") +
         result.filter((r) => r.kind === "Задание").length +
-        (errors.length ? " · с неверной датой пропущено " + errors.length : "")
+        (errors.length ? tr(" · с неверной датой пропущено ") + errors.length : "")
     )
     return { range, result }
   }
@@ -458,17 +462,19 @@ export function sessionDialog(p: GurpsAtlas) {
     try {
       read()
     } catch {
-      info.setText("Проверьте границы интервала")
+      info.setText(tr("Проверьте границы интервала"))
     }
   }
   start.onchange = end.onchange = scope.onchange = update
   update()
   d.help(
-    "Соберутся датированные карточки доски и записи плана. Открытые вопросы включают незакрытые задачи. Невыполненные планы будут выделены отдельно."
+    tr(
+      "Соберутся датированные карточки доски и записи плана. Открытые вопросы включают незакрытые задачи. Невыполненные планы будут выделены отдельно."
+    )
   )
-  d.submit("Создать итоги", async () => {
+  d.submit(tr("Создать итоги"), async () => {
     const title = name.value.trim()
-    if (!title) throw Error("Укажите название сессии")
+    if (!title) throw Error(tr("Укажите название сессии"))
     const { range, result } = read()
     const rows: SessionRow[] = []
     for (const r of result) {
@@ -479,9 +485,9 @@ export function sessionDialog(p: GurpsAtlas) {
         body: r.file ? await p.app.vault.cachedRead(r.file) : undefined
       })
     }
-    const folder = "Кампания"
+    const folder = p.folder("Кампания")
     if (!p.app.vault.getAbstractFileByPath(folder)) await p.app.vault.createFolder(folder)
-    const path = await p.sheetPath(title, folder + "/Сессии")
+    const path = await p.sheetPath(title, folder + tr("/Сессии"))
     const meta = stringifyYaml({ tags: ["gurps/session"], "gm-from": start.value, "gm-to": end.value })
     const body = report(epoch, range.start, range.end, rows, extra.value)
     const saved = await p.app.vault.create(

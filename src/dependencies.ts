@@ -1,3 +1,4 @@
+import { tr, statName } from "./i18n.ts"
 import {
   activeName,
   inactive,
@@ -15,7 +16,7 @@ export const range = (min: number, max: number) => (min === max ? String(min) : 
 export const signed = (n: number) => (n > 0 ? "+" + n : String(n))
 export function readable(entry: Entry) {
   const skill = training(entry.value)
-  if (skill) return skill.attribute + " / " + skill.difficulty + " · " + skill.points + " очк."
+  if (skill) return skill.attribute + " / " + skill.difficulty + " · " + skill.points + tr(" очк.")
   return entry.value.replace(/^@/, "")
 }
 function requirementSources(req: Requirement): string[] {
@@ -38,7 +39,7 @@ export function connections(sheet: Sheet, low: Instance, high: Instance, focus: 
     const amount = e.perLevel
       ? signed(e.amount) + " × " + level + " = " + signed(e.amount * level)
       : signed(e.amount)
-    add(e.source, activeName(e.target), active ? amount : "Отключено · " + amount, !active)
+    add(e.source, activeName(e.target), active ? amount : tr("Отключено · ") + amount, !active)
   }
   const defaults: Record<string, string> = {
     ST: "10",
@@ -58,7 +59,7 @@ export function connections(sheet: Sheet, low: Instance, high: Instance, focus: 
     const raw = sheet.stats[key] || ""
     const from = raw.match(/^[+-]/) ? formula + " " + raw : raw || formula
     const sources = formulaSources(from)
-    const display = sources.length ? from : "База " + from
+    const display = sources.length ? from.replace(/Скорость/g, statName("Скорость")) : tr("База ") + from
     add(display, key, range(low.stats[key], high.stats[key]), false, sources)
   }
   const rows = groups.flatMap((g) => sheet.lists[g])
@@ -74,16 +75,17 @@ export function connections(sheet: Sheet, low: Instance, high: Instance, focus: 
       ref ? [ref[1]] : formulaSources(entry.value)
     )
     if (entry.requires) {
-      const unmet = low.warnings.some((w) => w.startsWith(entry.name + " — требуется"))
+      const unmet = low.warnings.some((w) => w.startsWith(entry.name + tr(" — требуется ")))
       add(
         requirementLabel(entry.requires),
         name,
-        unmet ? "Требование не выполнено" : "Требование выполнено",
+        unmet ? tr("Требование не выполнено") : tr("Требование выполнено"),
         unmet,
         requirementSources(entry.requires)
       )
     }
-    for (const d of entry.defaults ?? []) add(d.name, name, "По умолчанию " + signed(d.modifier), disabled)
+    for (const d of entry.defaults ?? [])
+      add(d.name, name, tr("По умолчанию ") + signed(d.modifier), disabled)
   }
   if (!focus) return links
   // Follow each direction separately. A common parent doesn't make sibling skills dependent.

@@ -1,3 +1,5 @@
+import { configureActions, quickBar } from "./quick-ui"
+import { locale, tr, term } from "./i18n.ts"
 import { nextStops, type Stop } from "./stops"
 import { stopsFor, timeOptions, travelTo } from "./time-ui"
 import { approach, entrance, floorList, houseOf, sceneLabel } from "./buildings"
@@ -42,7 +44,7 @@ const kinds: Choice[] = [
 const icons = { player: "user", npc: "contact", enemy: "skull" }
 const uid = () => crypto.randomUUID()
 
-const distance = (km: number) => (km < 1 ? +(km * 1000).toFixed(2) + " м" : +km.toFixed(2) + " км")
+const distance = (km: number) => (km < 1 ? +(km * 1000).toFixed(2) + tr(" м") : +km.toFixed(2) + tr(" км"))
 
 export class Atlas extends ItemView {
   private get data() {
@@ -57,6 +59,8 @@ export class Atlas extends ItemView {
   private stage!: HTMLElement
   private layer!: HTMLElement
   private shade!: HTMLElement
+  private quickDock!: HTMLElement
+  private quickFor?: Actor
   private status!: HTMLElement
   private time!: HTMLElement
   private slider!: HTMLInputElement
@@ -98,7 +102,7 @@ export class Atlas extends ItemView {
     return VIEW
   }
   getDisplayText() {
-    return "Атлас GURPS"
+    return tr("Атлас GURPS")
   }
   getIcon() {
     return "map"
@@ -112,14 +116,14 @@ export class Atlas extends ItemView {
 
   jumpToPlace(place: Place) {
     const map = this.data.maps.find((m) => m.id === place.map)
-    if (!map) return void new Notice("Карта больше не существует")
+    if (!map) return void new Notice(tr("Карта больше не существует"))
     const point = map.pins.find((pin) => pin.id === place.pin)?.point ?? place.point
     this.cameras.set(map.id, { ...point, zoom: place.zoom })
     this.highlight = point
     this.visit(map.id)
   }
   choosePlacement(pack: Pack) {
-    if (!this.map) return void new Notice("Сначала создайте карту")
+    if (!this.map) return void new Notice(tr("Сначала создайте карту"))
     this.stopPlacement()
     this.placing = pack
     this.showHint(pack.name)
@@ -127,8 +131,8 @@ export class Atlas extends ItemView {
   private showHint(name: string) {
     this.placementHint?.remove()
     const hint = (this.placementHint = this.stage.createDiv({ cls: "ga-drop-hint" }))
-    hint.createSpan({ text: name + " · выберите точку на карте" })
-    button(hint, "Отмена", "x", () => this.stopPlacement(), true)
+    hint.createSpan({ text: name + tr(" · выберите точку на карте") })
+    button(hint, tr("Отмена"), "x", () => this.stopPlacement(), true)
     this.stage.addClass("ga-placing")
     this.stage.focus({ preventScroll: true })
   }
@@ -139,7 +143,7 @@ export class Atlas extends ItemView {
     this.stage?.removeClass("ga-placing")
   }
   private drop(pack: Pack, point: Point) {
-    if (!this.map || !this.aspect) return void new Notice("Дождитесь загрузки изображения")
+    if (!this.map || !this.aspect) return void new Notice(tr("Дождитесь загрузки изображения"))
     deploy(
       this.plugin,
       this.map,
@@ -161,7 +165,7 @@ export class Atlas extends ItemView {
     )
   }
   private visit(id: string, push = true) {
-    if (!this.data.maps.some((m) => m.id === id)) return void new Notice("Карта не найдена")
+    if (!this.data.maps.some((m) => m.id === id)) return void new Notice(tr("Карта не найдена"))
     if (push && this.map && this.map.id !== id) this.back.push(this.map.id)
     this.data.current = id
     this.selected.clear()
@@ -179,39 +183,39 @@ export class Atlas extends ItemView {
         const prefix = this.plugin.sheetId(f) ? "★ " : ""
         return [f.path, prefix + f.path.slice(0, -3)] as Choice
       })
-      .sort((a, b) => a[1].localeCompare(b[1], "ru"))
+      .sort((a, b) => a[1].localeCompare(b[1], locale()))
   }
   private editMap(existing?: Scene, floorOf?: House, pinAt?: Point) {
     const dialog = new Dialog(
       this.app,
-      existing ? "Настроить карту" : floorOf ? "Добавить этаж" : "Новая карта"
+      existing ? tr("Настроить карту") : floorOf ? tr("Добавить этаж") : tr("Новая карта")
     )
     const source = floorOf && this.map ? floorSource(this.plugin, dialog, this.map) : undefined
     const owner = existing ? houseOf(this.data, existing) : undefined
     const name = dialog.input(
-      "Название",
-      existing?.name ?? (floorOf ? "Этаж " + (floorList(this.data, floorOf).length + 1) : ""),
-      "Например, Старая крепость"
+      tr("Название"),
+      existing?.name ?? (floorOf ? tr("Этаж ") + (floorList(this.data, floorOf).length + 1) : ""),
+      tr("Например, Старая крепость")
     )
-    const getImage = imageField(this.plugin, dialog, "Изображение из хранилища", existing?.image)
+    const getImage = imageField(this.plugin, dialog, tr("Изображение из хранилища"), existing?.image)
     const metric = !!(floorOf || owner)
     const size = dialog.input(
-      metric ? "Ширина плана, м" : "Ширина всей карты в км",
+      metric ? tr("Ширина плана, м") : tr("Ширина всей карты в км"),
       String(existing ? existing.widthKm * (metric ? 1000 : 1) : (floorOf?.widthM ?? 100))
     )
     dialog.help(
       metric
-        ? "Для плана шириной 50 м укажите 50."
-        : "Масштаб задаёт размеры гексов и расстояния. Для карты шириной 50 м укажите 0,05."
+        ? tr("Для плана шириной 50 м укажите 50.")
+        : tr("Масштаб задаёт размеры гексов и расстояния. Для карты шириной 50 м укажите 0,05.")
     )
     source?.bindFields()
     if (existing)
-      button(dialog.form, "Удалить карту", "trash-2", () => {
+      button(dialog.form, tr("Удалить карту"), "trash-2", () => {
         confirmAction(
           this.app,
-          "Удалить карту «" +
+          tr("Удалить карту «") +
             existing.name +
-            "», её жетоны, маршруты и переходы на неё? Изображение останется в хранилище.",
+            tr("», её жетоны, маршруты и переходы на неё? Изображение останется в хранилище."),
           () => {
             this.data.maps = this.data.maps.filter((m) => m !== existing)
             for (const map of this.data.maps) map.pins = map.pins.filter((p) => p.map !== existing.id)
@@ -226,7 +230,7 @@ export class Atlas extends ItemView {
           }
         )
       })
-    dialog.submit(existing ? "Сохранить" : "Создать", async () => {
+    dialog.submit(existing ? tr("Сохранить") : tr("Создать"), async () => {
       const linked = source?.selected()
       if (floorOf && linked) {
         linked.building = floorOf.id
@@ -236,7 +240,7 @@ export class Atlas extends ItemView {
       }
       const widthKm = asNumber(size, metric ? 0.1 : 0.000001, 1e7, false) / (metric ? 1000 : 1)
       const path = await getImage()
-      if (!path) throw Error("Выберите изображение карты")
+      if (!path) throw Error(tr("Выберите изображение карты"))
       const title =
         name.value.trim() ||
         path
@@ -286,20 +290,25 @@ export class Atlas extends ItemView {
     root.toggleClass("ga-battle", !!map && this.battle)
     const bar = root.createDiv({ cls: "ga-bar" })
     if (map) {
-      const toggle = button(bar, this.battle ? "Карта" : "Бой", this.battle ? "map" : "swords", () => {
-        this.battle = !this.battle
-        if (this.battle) {
-          const sight = (map.sight ??= {})
-          sight.grid ??= true
-          this.plugin.save()
+      const toggle = button(
+        bar,
+        this.battle ? tr("Карта") : tr("Бой"),
+        this.battle ? "map" : "swords",
+        () => {
+          this.battle = !this.battle
+          if (this.battle) {
+            const sight = (map.sight ??= {})
+            sight.grid ??= true
+            this.plugin.save()
+          }
+          this.render()
         }
-        this.render()
-      })
+      )
       toggle.addClass("ga-switch-mode")
       toggle.setAttribute("aria-pressed", String(this.battle))
     }
     if (map) {
-      const goBack = button(bar, "Назад", "arrow-left", () => this.visit(this.back.pop()!, false), true)
+      const goBack = button(bar, tr("Назад"), "arrow-left", () => this.visit(this.back.pop()!, false), true)
       goBack.disabled = !this.back.length
       const maps = select(
         bar,
@@ -308,36 +317,36 @@ export class Atlas extends ItemView {
           .map((m) => [m.id, sceneLabel(this.data, m)]),
         map.id
       )
-      maps.title = "Все карты"
+      maps.title = tr("Все карты")
       maps.onchange = () => this.visit(maps.value)
-      if (!this.battle) button(bar, "Создать карту", "plus", () => this.editMap(), true)
-      button(bar, "Настроить карту", "settings-2", () => this.editMap(map), true)
+      if (!this.battle) button(bar, tr("Создать карту"), "plus", () => this.editMap(), true)
+      button(bar, tr("Настроить карту"), "settings-2", () => this.editMap(map), true)
       if (!this.battle)
-        button(bar, "Здание", "house-plus", () => {
+        button(bar, tr("Здание"), "house-plus", () => {
           this.stopPlacement()
           this.placingHouse = "new"
-          this.showHint("Новое здание")
+          this.showHint(tr("Новое здание"))
         })
     }
-    button(bar, "Доска мастера", "panels-top-left", () => void this.plugin.board(), this.battle)
+    button(bar, tr("Доска мастера"), "panels-top-left", () => void this.plugin.board(), this.battle)
     if (!this.battle) {
-      const sheets = button(bar, "Листы", "book-user", () => {
+      const sheets = button(bar, tr("Листы"), "book-user", () => {
         const menu = new Menu()
         menu.addItem((i) =>
           i
-            .setTitle("Редактор персонажей")
+            .setTitle(tr("Редактор персонажей"))
             .setIcon("pencil")
             .onClick(() => sheetPicker(this.plugin))
         )
         menu.addItem((i) =>
           i
-            .setTitle("Импорт из GMentor")
+            .setTitle(tr("Импорт из GMentor"))
             .setIcon("download")
             .onClick(() => this.plugin.character(true))
         )
         menu.addItem((i) =>
           i
-            .setTitle("Создать лист")
+            .setTitle(tr("Создать лист"))
             .setIcon("plus")
             .onClick(() => this.plugin.character(false))
         )
@@ -345,10 +354,10 @@ export class Atlas extends ItemView {
         for (const f of this.app.vault
           .getMarkdownFiles()
           .filter((f) => this.plugin.sheetId(f))
-          .sort((a, b) => a.path.localeCompare(b.path, "ru")))
+          .sort((a, b) => a.path.localeCompare(b.path, locale())))
           menu.addItem((i) =>
             i
-              .setTitle(f.path.replace(/^Персонажи\//, "").slice(0, -3))
+              .setTitle(f.path.replace(/^(?:Персонажи|Characters)\//, "").slice(0, -3))
               .setIcon("user")
               .onClick(() => void this.plugin.openNote(f.path))
           )
@@ -356,15 +365,17 @@ export class Atlas extends ItemView {
         menu.showAtPosition({ x: rect.left, y: rect.bottom })
       })
     }
-    button(bar, "Кубики", "dices", () => this.plugin.dice()).addClass("mod-cta")
+    button(bar, tr("Кубики"), "dices", () => this.plugin.dice()).addClass("mod-cta")
     if (!map) {
       const intro = root.createDiv({ cls: "ga-intro" })
       setIcon(intro.createDiv(), "map")
-      intro.createEl("h2", { text: "Атлас кампании" })
+      intro.createEl("h2", { text: tr("Атлас кампании") })
       intro.createEl("p", {
-        text: "Выберите изображение мира, города или здания и задайте его ширину. Карты можно связать переходами."
+        text: tr(
+          "Выберите изображение мира, города или здания и задайте его ширину. Карты можно связать переходами."
+        )
       })
-      button(intro, "Создать карту", "plus", () => this.editMap()).addClass("mod-cta")
+      button(intro, tr("Создать карту"), "plus", () => this.editMap()).addClass("mod-cta")
       return
     }
     const body = root.createDiv({ cls: "ga-map-body" })
@@ -372,7 +383,7 @@ export class Atlas extends ItemView {
     if (this.battle) {
       this.panel = body.createDiv({ cls: "ga-battle-panel" })
       this.battlePanel(map)
-      button(bar, "Поправки · " + sum(adjustments(map)), "sliders-horizontal", () =>
+      button(bar, tr("Поправки · ") + sum(adjustments(map)), "sliders-horizontal", () =>
         modifierDialog(this.plugin, map)
       )
     }
@@ -380,9 +391,9 @@ export class Atlas extends ItemView {
     const image = this.layer.createEl("img")
     image.draggable = false
     this.shade = this.layer.createDiv({ cls: "ga-night" })
-    button(bar, "Встречи", "swords", () => this.openEncounters(map))
+    button(bar, tr("Встречи"), "swords", () => this.openEncounters(map))
     if (map.waves?.length)
-      button(bar, "Подкрепление · " + map.waves.length, "users", () => reserves(this.plugin, map))
+      button(bar, tr("Подкрепление · ") + map.waves.length, "users", () => reserves(this.plugin, map))
     stage.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape") this.stopPlacement()
     })
@@ -400,7 +411,7 @@ export class Atlas extends ItemView {
         const rect = stage.getBoundingClientRect()
         const pt = this.point(ev.clientX - rect.left, ev.clientY - rect.top)
         if (!this.aspect || pt.x < 0 || pt.y < 0 || pt.x > 1 || pt.y > 1)
-          return void new Notice("Выберите точку внутри карты")
+          return void new Notice(tr("Выберите точку внутри карты"))
         const pack = this.placing,
           house = this.placingHouse
         this.stopPlacement()
@@ -414,29 +425,31 @@ export class Atlas extends ItemView {
     )
     this.tactics.mount(stage, bar, map, this.battle)
     const tools = stage.createDiv({ cls: "ga-tools" })
-    button(tools, "Приблизить", "plus", () => this.zoom(1.5), true)
-    button(tools, "Отдалить", "minus", () => this.zoom(1 / 1.5), true)
-    button(tools, "Вся карта", "maximize", () => this.reset(), true)
-    this.undoMove = button(tools, "Отменить перетаскивание", "undo-2", () => this.tactics.undo(), true)
+    button(tools, tr("Приблизить"), "plus", () => this.zoom(1.5), true)
+    button(tools, tr("Отдалить"), "minus", () => this.zoom(1 / 1.5), true)
+    button(tools, tr("Вся карта"), "maximize", () => this.reset(), true)
+    this.undoMove = button(tools, tr("Отменить перетаскивание"), "undo-2", () => this.tactics.undo(), true)
     const owner = houseOf(this.data, map)
     if (owner) {
       const { house, parent } = owner
       const list = stage.createDiv({ cls: "ga-floors" })
       list.createEl("strong", { text: house.name })
-      button(list, "Выйти", "door-open", () => this.leave(parent, house))
+      button(list, tr("Выйти"), "door-open", () => this.leave(parent, house))
       for (const m of floorList(this.data, house)) {
         const b = button(list, m.name, "layers", () => {
           if (m !== map) this.visit(m.id, false)
         })
         if (m === map) b.addClass("mod-cta")
       }
-      button(list, "Добавить этаж", "plus", () => this.editMap(undefined, house))
-      button(list, "Перевести жетоны", "footprints", () => this.changeFloor(map, parent, house))
+      button(list, tr("Добавить этаж"), "plus", () => this.editMap(undefined, house))
+      button(list, tr("Перевести жетоны"), "footprints", () => this.changeFloor(map, parent, house))
     }
+    this.quickFor = undefined
+    this.quickDock = root.createDiv({ cls: "ga-quick-dock" })
     this.status = root.createDiv({ cls: "ga-status" })
     if (this.battle) roundBar(this.plugin, map, root, (a) => this.focusActor(a))
     else this.timeline(root)
-    const loading = stage.createDiv({ cls: "ga-loading", text: "Загрузка карты…" })
+    const loading = stage.createDiv({ cls: "ga-loading", text: tr("Загрузка карты…") })
     image.onload = () => {
       if (stage !== this.stage || !stage.isConnected) return
       loading.remove()
@@ -454,7 +467,7 @@ export class Atlas extends ItemView {
       }
       this.interactions(map)
     }
-    image.onerror = () => loading.setText("Изображение недоступно. Выберите файл в настройках карты.")
+    image.onerror = () => loading.setText(tr("Изображение недоступно. Выберите файл в настройках карты."))
     image.src = this.url(map.image)
   }
 
@@ -473,10 +486,10 @@ export class Atlas extends ItemView {
     const focus = selected[0] ?? current ?? actors[0]
     const group = selected.length ? selected : actors
     const header = panel.createDiv({ cls: "ga-fight-heading" })
-    header.createEl("strong", { text: "Инициатива" })
+    header.createEl("strong", { text: tr("Инициатива") })
     header.createSpan({ text: String(actors.length) })
     if (!focus) {
-      panel.createDiv({ cls: "ga-empty", text: "Добавьте жетоны через правую кнопку мыши." })
+      panel.createDiv({ cls: "ga-empty", text: tr("Добавьте жетоны через правую кнопку мыши.") })
       return
     }
     const list = panel.createDiv({ cls: "ga-fighters" })
@@ -488,7 +501,7 @@ export class Atlas extends ItemView {
       const stats = a.instance
       const top = row.createDiv()
       top.createEl("strong", { text: a.name })
-      top.createSpan({ text: stats ? "ИН " + stats.initiative : "—" })
+      top.createSpan({ text: stats ? tr("ИН ") + stats.initiative : "—" })
       if (stats) {
         const meters = row.createDiv({ cls: "ga-resources" })
         for (const key of ["hp", "fp"] as const) {
@@ -522,11 +535,12 @@ export class Atlas extends ItemView {
     title.createEl("strong", { text: focus.name })
     button(
       title,
-      "Параметры экземпляра",
+      tr("Параметры экземпляра"),
       "sliders-horizontal",
       () => instanceDialog(this.plugin, focus),
       true
     )
+    quickBar(this.plugin, controls, focus)
     const state = focus.instance
     if (state) {
       const quick = controls.createDiv({ cls: "ga-fight-pools" })
@@ -537,17 +551,17 @@ export class Atlas extends ItemView {
           state[key] = clamp(state[key] + by, -1e6, state.stats[type])
           this.plugin.refresh()
         }
-        button(box, "Уменьшить " + type, "minus", () => change(-1), true)
+        button(box, tr("Уменьшить ") + type, "minus", () => change(-1), true)
         box.createSpan({ text: type + " " + state[key] })
-        button(box, "Восстановить " + type, "plus", () => change(1), true).disabled =
+        button(box, tr("Восстановить ") + type, "plus", () => change(1), true).disabled =
           state[key] >= state.stats[type]
       }
     }
     const actions = controls.createDiv({ cls: "ga-action-grid" })
-    button(actions, "Манёвр", "activity", () => stances(this.plugin, map, focus))
-    button(actions, "Попадание", "crosshair", () => strikeDialog(this.plugin, map, selected[0]))
-    button(actions, "Проверка · " + group.length, "dices", () => groupDialog(this.plugin, map, group))
-    button(actions, "Отменить удар", "undo-2", () => undo(this.plugin, map)).disabled = !map.battle?.last
+    button(actions, tr("Манёвр"), "activity", () => stances(this.plugin, map, focus))
+    button(actions, tr("Попадание"), "crosshair", () => strikeDialog(this.plugin, map, selected[0]))
+    button(actions, tr("Проверка · ") + group.length, "dices", () => groupDialog(this.plugin, map, group))
+    button(actions, tr("Отменить удар"), "undo-2", () => undo(this.plugin, map)).disabled = !map.battle?.last
     const recent = map.battle?.log ?? []
     if (recent.length) {
       const history = controls.createEl("details", { cls: "ga-fight-log" })
@@ -695,26 +709,26 @@ export class Atlas extends ItemView {
       const group = map.actors.filter((a) => this.selected.has(a.id))
       menu.addItem((i) =>
         i
-          .setTitle("Добавить здание")
+          .setTitle(tr("Добавить здание"))
           .setIcon("house-plus")
           .onClick(() => editHouse(this.plugin, map, target))
       )
       if (group.length) {
         menu.addItem((i) =>
           i
-            .setTitle("Сохранить столкновение")
+            .setTitle(tr("Сохранить столкновение"))
             .setIcon("save")
             .onClick(() => savePack(this.plugin, map, group, this.aspect))
         )
         menu.addItem((i) =>
           i
-            .setTitle("Перемещение · " + group.length)
+            .setTitle(tr("Перемещение · ") + group.length)
             .setIcon("route")
             .onClick(() => this.move(group, target))
         )
         menu.addItem((i) =>
           i
-            .setTitle("Остановить здесь и сейчас")
+            .setTitle(tr("Остановить здесь и сейчас"))
             .setIcon("pause")
             .onClick(() => {
               for (const actor of group) stopAt(actor, this.data.minute)
@@ -725,38 +739,38 @@ export class Atlas extends ItemView {
       }
       menu.addItem((i) =>
         i
-          .setTitle("Добавить жетон")
+          .setTitle(tr("Добавить жетон"))
           .setIcon("user-plus")
           .onClick(() => this.actor(map, target))
       )
       menu.addItem((i) =>
         i
-          .setTitle("Переход на новую карту")
+          .setTitle(tr("Переход на новую карту"))
           .setIcon("map-plus")
           .onClick(() => this.editMap(undefined, undefined, target))
       )
       menu.addItem((i) =>
         i
-          .setTitle("Ссылка на карту или заметку")
+          .setTitle(tr("Ссылка на карту или заметку"))
           .setIcon("map-pin")
           .onClick(() => this.pin(map, target))
       )
       menu.addSeparator()
       menu.addItem((i) =>
         i
-          .setTitle("Встреча на 3d6")
+          .setTitle(tr("Встреча на 3d6"))
           .setIcon("dices")
           .onClick(() => this.openEncounters(map, target))
       )
       menu.addItem((i) =>
         i
-          .setTitle("Разместить столкновение")
+          .setTitle(tr("Разместить столкновение"))
           .setIcon("swords")
           .onClick(() => this.openEncounters(map, target, "packs"))
       )
       menu.addItem((i) =>
         i
-          .setTitle("Ссылка на это место")
+          .setTitle(tr("Ссылка на это место"))
           .setIcon("link")
           .onClick(() =>
             placeDialog(
@@ -771,48 +785,52 @@ export class Atlas extends ItemView {
   }
 
   private actor(map: Scene, origin: Point, actor?: Actor) {
-    const dialog = new Dialog(this.app, actor ? "Настроить жетон" : "Новый жетон")
-    const name = dialog.input("Имя", actor?.name, "Можно взять из заметки")
-    const kind = dialog.pick("Тип", kinds, actor?.kind ?? "player")
+    const dialog = new Dialog(this.app, actor ? tr("Настроить жетон") : tr("Новый жетон"))
+    const name = dialog.input(tr("Имя"), actor?.name, tr("Можно взять из заметки"))
+    const kind = dialog.pick(
+      tr("Тип"),
+      kinds.map(([id, label]) => [id, term(label)]),
+      actor?.kind ?? "player"
+    )
     const file = dialog.pick(
-      "Лист или заметка",
-      [["", "Без привязки"], ...this.notes()],
+      tr("Лист или заметка"),
+      [["", tr("Без привязки")], ...this.notes()],
       actor && this.plugin.resolve(actor)?.path
     )
     const portrait = dialog.pick(
-      "Портрет",
-      [["", "Из листа или значок типа"], ...imageChoices(this.app)],
+      tr("Портрет"),
+      [["", tr("Из листа или значок типа")], ...imageChoices(this.app)],
       actor?.portrait
     )
     const size = dialog.pick(
-      "Диаметр жетона",
+      tr("Диаметр жетона"),
       [
-        ["1", "1 гекс · 1 м"],
-        ["1.25", "1,25 гекса"],
-        ["1.5", "1,5 гекса"],
-        ["2", "2 гекса"]
+        ["1", tr("1 гекс · 1 м")],
+        ["1.25", tr("1,25 гекса")],
+        ["1.5", tr("1,5 гекса")],
+        ["2", tr("2 гекса")]
       ],
       String(actor?.size ?? 1)
     )
     const hidden = dialog.pick(
-      "В окне игроков",
+      tr("В окне игроков"),
       [
-        ["no", "Показывать на открытой местности"],
-        ["yes", "Скрыть"]
+        ["no", tr("Показывать на открытой местности")],
+        ["yes", tr("Скрыть")]
       ],
       actor?.secret ? "yes" : "no"
     )
-    const count = actor ? null : dialog.input("Количество жетонов", "1")
+    const count = actor ? null : dialog.input(tr("Количество жетонов"), "1")
     const previous = file.value
     dialog.help(
       actor
-        ? "При смене листа параметры экземпляра будут созданы заново."
-        : "Диапазоны из листа разыгрываются отдельно для каждого жетона."
+        ? tr("При смене листа параметры экземпляра будут созданы заново.")
+        : tr("Диапазоны из листа разыгрываются отдельно для каждого жетона.")
     )
-    dialog.submit("Сохранить", async () => {
+    dialog.submit(tr("Сохранить"), async () => {
       const note = this.app.vault.getFileByPath(file.value)
       const title = name.value.trim() || note?.basename
-      if (!title) throw Error("Укажите имя или выберите заметку")
+      if (!title) throw Error(tr("Укажите имя или выберите заметку"))
       const fields = {
         name: title,
         kind: kind.value as Actor["kind"],
@@ -827,6 +845,7 @@ export class Atlas extends ItemView {
           const sheet = await templateFor(this.plugin, fields.file)
           actor.instance = sheet ? instantiate(sheet) : undefined
         }
+        if (previous !== file.value) delete actor.quick
         Object.assign(actor, fields)
       } else {
         const n = count ? asNumber(count, 1, 100) : 1
@@ -857,22 +876,22 @@ export class Atlas extends ItemView {
     })
   }
   private pin(map: Scene, point: Point, pin?: Pin) {
-    const dialog = new Dialog(this.app, "Метка на карте")
-    const name = dialog.input("Подпись", pin?.name)
+    const dialog = new Dialog(this.app, tr("Метка на карте"))
+    const name = dialog.input(tr("Подпись"), pin?.name)
     const scene = dialog.pick(
-      "Карта",
+      tr("Карта"),
       [
-        ["", "Выберите карту"],
+        ["", tr("Выберите карту")],
         ...this.data.maps.filter((m) => m !== map).map((m) => [m.id, m.name] as Choice)
       ],
       pin?.map
     )
-    const note = dialog.pick("Или заметка", [["", "Выберите заметку"], ...this.notes()], pin?.file)
+    const note = dialog.pick(tr("Или заметка"), [["", tr("Выберите заметку")], ...this.notes()], pin?.file)
     const share = dialog.pick(
-      "В окне игроков",
+      tr("В окне игроков"),
       [
-        ["no", "Секретная метка"],
-        ["yes", "Показать подпись на открытой местности"]
+        ["no", tr("Секретная метка")],
+        ["yes", tr("Показать подпись на открытой местности")]
       ],
       pin?.public ? "yes" : "no"
     )
@@ -882,11 +901,11 @@ export class Atlas extends ItemView {
     scene.onchange = () => {
       if (scene.value) note.value = ""
     }
-    dialog.submit("Сохранить", () => {
+    dialog.submit(tr("Сохранить"), () => {
       const fallback =
         this.data.maps.find((m) => m.id === scene.value)?.name ||
         this.app.vault.getFileByPath(note.value)?.basename
-      if (!fallback) throw Error("Выберите карту или заметку")
+      if (!fallback) throw Error(tr("Выберите карту или заметку"))
       const fields = {
         name: name.value.trim() || fallback,
         map: scene.value,
@@ -901,28 +920,31 @@ export class Atlas extends ItemView {
   private move(group: Actor[], destination: Point) {
     const now = this.data.minute
     const route = plan(group, destination, now, this.map!.widthKm, this.aspect)
-    if (!route.km) return void new Notice("Выберите другую точку")
-    const dialog = new Dialog(this.app, "Перемещение · " + distance(route.km))
+    if (!route.km) return void new Notice(tr("Выберите другую точку"))
+    const dialog = new Dialog(this.app, tr("Перемещение · ") + distance(route.km))
     dialog.help(group.map((a) => a.name).join(", "))
-    const speed = dialog.input("Скорость в км/ч", "5")
+    const speed = dialog.input(tr("Скорость в км/ч"), "5")
     const info = dialog.help("")
     const update = () => {
       const duration = (route.km * 60) / Number(speed.value.replace(",", "."))
       info.setText(
         duration > 0 && Number.isFinite(duration)
-          ? "В пути " + travelTime(duration) + " · прибытие " + stamp(this.data, arrival(now + duration))
-          : "Проверьте скорость"
+          ? tr("В пути ") +
+              travelTime(duration) +
+              tr(" · прибытие ") +
+              stamp(this.data, arrival(now + duration))
+          : tr("Проверьте скорость")
       )
     }
     speed.oninput = update
     update()
     if (group.some((a) => (a.legs.at(-1)?.end ?? 0) > now))
-      dialog.help("Новый курс заменит будущую часть маршрута выделенных жетонов.")
+      dialog.help(tr("Новый курс заменит будущую часть маршрута выделенных жетонов."))
     if (group.length > 1)
       dialog.help(
-        "Группа сохранит строй. У края карты она остановится, когда первый жетон достигнет границы."
+        tr("Группа сохранит строй. У края карты она остановится, когда первый жетон достигнет границы.")
       )
-    dialog.submit("Задать маршрут", () => {
+    dialog.submit(tr("Задать маршрут"), () => {
       const end = route.apply(asNumber(speed, 0.0001, 1e7, false))
       if (end - now < 1 && this.span > 1) {
         this.span = 1
@@ -953,7 +975,7 @@ export class Atlas extends ItemView {
     img.onerror = () => {
       if (stage !== this.stage || this.opening !== floor.id) return
       this.opening = ""
-      new Notice("План недоступен. Проверьте изображение этажа.")
+      new Notice(tr("План недоступен. Проверьте изображение этажа."))
     }
     img.src = this.url(floor.image)
   }
@@ -965,13 +987,13 @@ export class Atlas extends ItemView {
   }
   private changeFloor(map: Scene, parent: Scene, house: House) {
     const group = map.actors.filter((a) => this.selected.has(a.id))
-    if (!group.length) return void new Notice("Сначала выделите жетоны")
+    if (!group.length) return void new Notice(tr("Сначала выделите жетоны"))
     const menu = new Menu()
     for (const to of [parent, ...floorList(this.data, house)])
       if (to !== map) {
         const outside = to === parent
         menu.addItem((i) =>
-          i.setTitle(outside ? "Выйти · " + parent.name : to.name).onClick(() => {
+          i.setTitle(outside ? tr("Выйти · ") + parent.name : to.name).onClick(() => {
             const at = outside ? house.point : { x: 0.5, y: 0.5 }
             transfer(this.plugin, map, to, group, at, () => {
               this.cameras.set(to.id, { ...at, zoom: 1 })
@@ -1010,7 +1032,7 @@ export class Atlas extends ItemView {
         const menu = new Menu()
         menu.addItem((i) =>
           i
-            .setTitle("Перенести здание")
+            .setTitle(tr("Перенести здание"))
             .setIcon("move")
             .onClick(() => {
               this.stopPlacement()
@@ -1020,22 +1042,22 @@ export class Atlas extends ItemView {
         )
         menu.addItem((i) =>
           i
-            .setTitle("Настроить здание")
+            .setTitle(tr("Настроить здание"))
             .setIcon("settings")
             .onClick(() => editHouse(this.plugin, map, house.point, house))
         )
         menu.addItem((i) =>
           i
-            .setTitle("Добавить этаж")
+            .setTitle(tr("Добавить этаж"))
             .setIcon("layers")
             .onClick(() => this.editMap(undefined, house))
         )
         const group = map.actors.filter((a) => this.selected.has(a.id))
         for (const floor of floorList(this.data, house)) {
-          menu.addItem((i) => i.setTitle("Войти · " + floor.name).onClick(() => this.enter(floor)))
+          menu.addItem((i) => i.setTitle(tr("Войти · ") + floor.name).onClick(() => this.enter(floor)))
           if (group.length)
             menu.addItem((i) =>
-              i.setTitle("Перевести выделенных · " + floor.name).onClick(() =>
+              i.setTitle(tr("Перевести выделенных · ") + floor.name).onClick(() =>
                 transfer(this.plugin, map, floor, group, { x: 0.5, y: 0.5 }, () => {
                   this.cameras.delete(floor.id)
                   this.visit(floor.id)
@@ -1045,7 +1067,7 @@ export class Atlas extends ItemView {
         }
         menu.addItem((i) =>
           i
-            .setTitle("Ссылка на это место")
+            .setTitle(tr("Ссылка на это место"))
             .setIcon("link")
             .onClick(() =>
               placeDialog(
@@ -1064,14 +1086,14 @@ export class Atlas extends ItemView {
         else void this.plugin.openNote(pin.file)
       })
       el.addClass("ga-pin")
-      el.title = pin.name + (pin.public ? " · видна игрокам" : " · только мастер")
+      el.title = pin.name + (pin.public ? tr(" · видна игрокам") : tr(" · только мастер"))
       this.place(el, pin.point)
       el.oncontextmenu = (e) => {
         e.preventDefault()
         const menu = new Menu()
         menu.addItem((i) =>
           i
-            .setTitle("Ссылка на это место")
+            .setTitle(tr("Ссылка на это место"))
             .setIcon("link")
             .onClick(() =>
               placeDialog(
@@ -1081,9 +1103,9 @@ export class Atlas extends ItemView {
               )
             )
         )
-        menu.addItem((i) => i.setTitle("Изменить метку").onClick(() => this.pin(map, pin.point, pin)))
+        menu.addItem((i) => i.setTitle(tr("Изменить метку")).onClick(() => this.pin(map, pin.point, pin)))
         menu.addItem((i) =>
-          i.setTitle("Удалить метку").onClick(() => {
+          i.setTitle(tr("Удалить метку")).onClick(() => {
             map.pins = map.pins.filter((p) => p !== pin)
             this.changed()
           })
@@ -1131,14 +1153,20 @@ export class Atlas extends ItemView {
         const menu = new Menu()
         menu.addItem((i) =>
           i
-            .setTitle("Манёвр и состояния")
+            .setTitle(tr("Быстрые действия"))
+            .setIcon("pin")
+            .onClick(() => configureActions(this.plugin, actor))
+        )
+        menu.addItem((i) =>
+          i
+            .setTitle(tr("Манёвр и состояния"))
             .setIcon("activity")
             .onClick(() => stances(this.plugin, map, actor))
         )
         if (actor.instance) {
           menu.addItem((i) =>
             i
-              .setTitle("Рассчитать попадание")
+              .setTitle(tr("Рассчитать попадание"))
               .setIcon("crosshair")
               .onClick(() => strikeDialog(this.plugin, map, actor))
           )
@@ -1147,14 +1175,14 @@ export class Atlas extends ItemView {
             : [actor]
           menu.addItem((i) =>
             i
-              .setTitle("Проверка · " + group.length)
+              .setTitle(tr("Проверка · ") + group.length)
               .setIcon("dices")
               .onClick(() => groupDialog(this.plugin, map, group))
           )
         }
         menu.addItem((i) =>
           i
-            .setTitle(actor.secret ? "Показать игрокам" : "Скрыть от игроков")
+            .setTitle(actor.secret ? tr("Показать игрокам") : tr("Скрыть от игроков"))
             .setIcon(actor.secret ? "eye" : "eye-off")
             .onClick(() => {
               actor.secret = !actor.secret
@@ -1164,33 +1192,35 @@ export class Atlas extends ItemView {
         menu.addSeparator()
         menu.addItem((i) =>
           i
-            .setTitle("Параметры экземпляра")
+            .setTitle(tr("Параметры экземпляра"))
             .setIcon("heart")
             .onClick(() => instanceDialog(this.plugin, actor))
         )
         if (note && this.plugin.sheetId(note))
           menu.addItem((i) =>
             i
-              .setTitle("Редактировать исходный лист")
+              .setTitle(tr("Редактировать исходный лист"))
               .setIcon("pencil")
               .onClick(() => void editSheet(this.plugin, note))
           )
-        if (actor.file) menu.addItem((i) => i.setTitle("Открыть лист").setIcon("book-open").onClick(open))
-        menu.addItem((i) => i.setTitle("Настроить жетон").onClick(() => this.actor(map, actor.origin, actor)))
+        if (actor.file) menu.addItem((i) => i.setTitle(tr("Открыть лист")).setIcon("book-open").onClick(open))
+        menu.addItem((i) =>
+          i.setTitle(tr("Настроить жетон")).onClick(() => this.actor(map, actor.origin, actor))
+        )
         if (actor.legs.length) {
           menu.addItem((i) =>
-            i.setTitle("К прибытию").onClick(() => this.jump(arrival(actor.legs.at(-1)!.end)))
+            i.setTitle(tr("К прибытию")).onClick(() => this.jump(arrival(actor.legs.at(-1)!.end)))
           )
           menu.addItem((i) =>
-            i.setTitle("Остановить").onClick(() => {
+            i.setTitle(tr("Остановить")).onClick(() => {
               stopAt(actor, this.data.minute)
               this.changed()
             })
           )
         }
         menu.addItem((i) =>
-          i.setTitle("Удалить жетон").onClick(() => {
-            confirmAction(this.app, "Удалить жетон «" + actor.name + "» и его маршруты?", () => {
+          i.setTitle(tr("Удалить жетон")).onClick(() => {
+            confirmAction(this.app, tr("Удалить жетон «") + actor.name + tr("» и его маршруты?"), () => {
               this.selected.delete(actor.id)
               map.actors = map.actors.filter((a) => a !== actor)
               this.changed()
@@ -1214,6 +1244,17 @@ export class Atlas extends ItemView {
       this.cameras.get(scene.id) ?? { x: 0.5, y: 0.5, zoom: 1 }
     )
     if (this.battle) this.battlePanel(scene)
+    else {
+      const current = this.selected.size === 1 ? scene.actors.find((a) => this.selected.has(a.id)) : undefined
+      if (current !== this.quickFor) {
+        this.quickFor = current
+        this.quickDock.empty()
+        if (current) {
+          this.quickDock.createEl("strong", { text: current.name })
+          quickBar(this.plugin, this.quickDock, current)
+        }
+      }
+    }
     const info: string[] = []
     this.layer.querySelectorAll(".ga-route").forEach((el) => el.remove())
     for (const [actor, marker] of this.markers) {
@@ -1223,7 +1264,7 @@ export class Atlas extends ItemView {
       marker.toggleClass("is-chosen", selected)
       const end = actor.legs.at(-1)?.end
       const summary = end && end > this.data.minute ? " → " + stamp(this.data, arrival(end)) : ""
-      marker.title = actor.name + summary + (actor.secret ? " · скрыт от игроков" : "")
+      marker.title = actor.name + summary + (actor.secret ? tr(" · скрыт от игроков") : "")
       if (selected) info.push(marker.title)
       if (this.battle) continue
       for (const leg of actor.legs) {
@@ -1242,10 +1283,12 @@ export class Atlas extends ItemView {
     this.status.setText(
       this.battle
         ? (info.length ? info.join(" · ") + "   |   " : "") +
-            "Тяните жетон для движения · Ctrl — группа · Alt — без привязки"
+            tr("Тяните жетон для движения · Ctrl — группа · Alt — без привязки")
         : info.length
-          ? info.join(" · ") + "   |   ПКМ по карте — перемещение"
-          : "ПКМ — жетон или переход   ·   Ctrl + клик / Shift + рамка — группа   ·   Двойной клик — параметры или лист"
+          ? info.join(" · ") + tr("   |   ПКМ по карте — перемещение")
+          : tr(
+              "ПКМ — жетон или переход   ·   Ctrl + клик / Shift + рамка — группа   ·   Двойной клик — параметры или лист"
+            )
     )
   }
 
@@ -1272,40 +1315,40 @@ export class Atlas extends ItemView {
       this.start = Math.floor(this.data.minute / this.span) * this.span
     const bar = root.createDiv({ cls: "ga-timeline" })
     this.time = bar.createEl("button", { cls: "ga-clock", text: stamp(this.data) })
-    this.time.title = "Изменить дату и время кампании"
+    this.time.title = tr("Изменить дату и время кампании")
     this.time.onclick = () => {
-      const dialog = new Dialog(this.app, "Дата и время кампании")
+      const dialog = new Dialog(this.app, tr("Дата и время кампании"))
       const minute = this.data.minute
       const today = Math.floor(minute / 1440)
-      const date = dialog.input("Игровая дата", calendarDate(this.data.epoch!, today))
+      const date = dialog.input(tr("Игровая дата"), calendarDate(this.data.epoch!, today))
       date.type = "date"
       const mode = dialog.pick(
-        "Календарь",
+        tr("Календарь"),
         [
-          ["set", "Назначить дату текущему дню"],
-          ["jump", "Перемотать к выбранной дате"]
+          ["set", tr("Назначить дату текущему дню")],
+          ["jump", tr("Перемотать к выбранной дате")]
         ],
         "set"
       )
       dialog.help(
-        "День 1 — " +
+        tr("День 1 — ") +
           stamp(this.data, 0, false).split(" · ")[0] +
-          ". Назначение даты сдвигает календарь всей кампании. Перемотка двигает жетоны."
+          tr(". Назначение даты сдвигает календарь всей кампании. Перемотка двигает жетоны.")
       )
-      const hour = dialog.input("Часы", String(Math.floor(minute / 60) % 24))
-      const mins = dialog.input("Минуты", String(Math.floor(minute) % 60))
-      const seconds = dialog.input("Секунды", String(Math.round(minute * 60) % 60))
-      dialog.submit("Применить", () => {
+      const hour = dialog.input(tr("Часы"), String(Math.floor(minute / 60) % 24))
+      const mins = dialog.input(tr("Минуты"), String(Math.floor(minute) % 60))
+      const seconds = dialog.input(tr("Секунды"), String(Math.round(minute * 60) % 60))
+      dialog.submit(tr("Применить"), () => {
         const time = asNumber(hour, 0, 23) * 60 + asNumber(mins, 0, 59) + asNumber(seconds, 0, 59) / 60
-        if (!/^\d{4}-/.test(date.value)) throw Error("Выберите дату с годом от 0001 до 9999")
+        if (!/^\d{4}-/.test(date.value)) throw Error(tr("Выберите дату с годом от 0001 до 9999"))
         const day =
           mode.value === "set" ? today : (Date.parse(date.value) - Date.parse(this.data.epoch!)) / 86400000
-        if (day < 0) throw Error("Дата раньше начала кампании. Назначьте её текущему дню.")
+        if (day < 0) throw Error(tr("Дата раньше начала кампании. Назначьте её текущему дню."))
         if (mode.value === "set") this.data.epoch = calendarDate(date.value, -today)
         this.jump(day * 1440 + time, mode.value === "set" ? [] : undefined)
       })
     }
-    const pause = button(bar, "Остановки времени", "circle-pause", () => timeOptions(this.plugin), true)
+    const pause = button(bar, tr("Остановки времени"), "circle-pause", () => timeOptions(this.plugin), true)
     pause.setAttribute("aria-pressed", String(this.data.pauseEvents !== false))
     const shift = (direction: number) => {
       const next = Math.max(0, this.start + direction * this.span)
@@ -1313,11 +1356,11 @@ export class Atlas extends ItemView {
       this.start = next
       this.jump(next === 0 && minute === this.data.minute && direction < 0 ? 0 : minute)
     }
-    button(bar, "Предыдущий интервал", "chevron-left", () => shift(-1), true)
+    button(bar, tr("Предыдущий интервал"), "chevron-left", () => shift(-1), true)
     const track = bar.createDiv({ cls: "ga-track" })
     this.slider = track.createEl("input", {
       type: "range",
-      attr: { step: "1", "aria-label": "Время кампании" }
+      attr: { step: "1", "aria-label": tr("Время кампании") }
     })
     this.startLabel = track.createSpan()
     this.endLabel = track.createSpan()
@@ -1336,16 +1379,16 @@ export class Atlas extends ItemView {
       this.jump(target, events)
     }
     this.range()
-    button(bar, "Следующий интервал", "chevron-right", () => shift(1), true)
+    button(bar, tr("Следующий интервал"), "chevron-right", () => shift(1), true)
     const spans: Choice[] = [
-      ["1", "Минута"],
-      ["10", "10 минут"],
-      ["60", "Час"],
-      ["1440", "Сутки"],
-      ["10080", "Неделя"],
-      ["43200", "30 дней"]
+      ["1", tr("Минута")],
+      ["10", tr("10 минут")],
+      ["60", tr("Час")],
+      ["1440", tr("Сутки")],
+      ["10080", tr("Неделя")],
+      ["43200", tr("30 дней")]
     ]
-    if (!spans.some(([value]) => +value === this.span)) spans.push([String(this.span), "До прибытия"])
+    if (!spans.some(([value]) => +value === this.span)) spans.push([String(this.span), tr("До прибытия")])
     const span = select(bar, spans, String(this.span))
     span.onchange = () => {
       this.span = Number(span.value)

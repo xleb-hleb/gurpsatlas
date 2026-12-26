@@ -1,3 +1,4 @@
+import { tr, statName } from "./i18n.ts"
 export type Effect = { source: string; target: string; amount: number; perLevel: boolean }
 export type Default = { name: string; modifier: number }
 export type Requirement = {
@@ -26,10 +27,10 @@ export function enabledName(value: string, enabled: boolean) {
   return (enabled ? "" : inactive) + activeName(value)
 }
 export function traitName(s: string) {
-  return activeName(s).replace(/ · ур\. -?[\d.]+$/, "")
+  return activeName(s).replace(/ · (?:ур|Lv)\. -?[\d.]+$/, "")
 }
 export function traitLevel(s: string) {
-  return Number(s.match(/ · ур\. (-?[\d.]+)$/)?.[1] ?? 1)
+  return Number(s.match(/ · (?:ур|Lv)\. (-?[\d.]+)$/)?.[1] ?? 1)
 }
 export function modifiers(traits: string[], gear: string[], effects: Effect[]) {
   const values = new Map<string, number>()
@@ -39,7 +40,7 @@ export function modifiers(traits: string[], gear: string[], effects: Effect[]) {
     )
     if (!source) continue
     const amount = effect.amount * (effect.perLevel ? traitLevel(source) : 1)
-    if (!Number.isFinite(amount)) throw Error("Проверьте модификатор " + effect.source)
+    if (!Number.isFinite(amount)) throw Error(tr("Проверьте модификатор ") + effect.source)
     const target = activeName(effect.target)
     values.set(target, (values.get(target) ?? 0) + amount)
   }
@@ -61,11 +62,11 @@ export function requirementMet(rule: Requirement, levels: Map<string, number>): 
 }
 export function requirementLabel(rule: Requirement): string {
   const label = rule.children
-    ? rule.children.map(requirementLabel).join(rule.all ? " и " : " или ")
-    : (rule.label || rule.names?.join(" / ") || "условие GMentor") +
+    ? rule.children.map(requirementLabel).join(rule.all ? tr(" и ") : tr(" или "))
+    : (rule.label || rule.names?.map(statName).join(" / ") || tr("условие GMentor")) +
       (rule.min !== undefined ? " ≥ " + rule.min : "") +
       (rule.max !== undefined ? " ≤ " + rule.max : "")
-  return (rule.not ? "исключает " : "") + label
+  return (rule.not ? tr("исключает ") : "") + label
 }
 
 export function training(value: string) {
@@ -102,14 +103,14 @@ export function resolveLevels(
   }
   function calculate(row: Entry): number {
     if (cache.has(row)) return cache.get(row)!
-    if (pending.has(row)) throw Error("Циклическая зависимость навыков — " + row.name)
+    if (pending.has(row)) throw Error(tr("Циклическая зависимость навыков — ") + row.name)
     pending.add(row)
     const learned = training(row.value)
     const reference = row.value.match(/^@(.+?)([+-]\d+)?$/)
     let result: number
     if (reference) {
       const parent = byName.get(reference[1])
-      if (!parent) throw Error("Нет базового навыка — " + reference[1])
+      if (!parent) throw Error(tr("Нет базового навыка — ") + reference[1])
       result = calculate(parent) + Number(reference[2] ?? 0)
     } else if (learned) {
       const diff = learned.attribute + "/" + learned.difficulty
@@ -131,7 +132,7 @@ export function resolveLevels(
         result = skillLevel(diff, learned.points + credit, stats) ?? best
       }
       if (!Number.isFinite(result))
-        throw Error(row.name + " — нет уровня по умолчанию. Укажите очки или фиксированный уровень.")
+        throw Error(row.name + tr(" — нет уровня по умолчанию. Укажите очки или фиксированный уровень."))
     } else result = evaluate(row.value, row.name)
     pending.delete(row)
     result += bonuses.get(activeName(row.name)) ?? 0

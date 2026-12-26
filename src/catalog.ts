@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts"
 import { record, listOf, strings, effect, isEntry } from "./validation.ts"
 import { groups, type Entry, type Group, type Sheet } from "./sheet.ts"
 import { fileUnder, pathTo } from "./folders.ts"
@@ -32,16 +33,16 @@ export function snapshot(s: Sheet) {
 export function addRecord(s: Sheet, r: RecordItem) {
   const { category, item, folders } = r
   if (category === "Черты" || category === "Снаряжение") {
-    if (typeof item !== "string") throw Error("Некорректная запись")
+    if (typeof item !== "string") throw Error(tr("Некорректная запись"))
     const list = category === "Черты" ? s.traits : s.gear
-    if (list.some((x) => traitName(x) === traitName(item))) throw Error("Уже есть в листе")
+    if (list.some((x) => traitName(x) === traitName(item))) throw Error(tr("Уже есть в листе"))
     fileUnder(s, category, list.length, folders)
     list.push(item)
     if (r.effects) s.effects.push(...structuredClone(r.effects))
   } else {
-    if (typeof item === "string") throw Error("Некорректная запись")
+    if (typeof item === "string") throw Error(tr("Некорректная запись"))
     const list = s.lists[category]
-    if (list.some((x) => activeName(x.name) === activeName(item.name))) throw Error("Уже есть в листе")
+    if (list.some((x) => activeName(x.name) === activeName(item.name))) throw Error(tr("Уже есть в листе"))
     fileUnder(s, category, list.length, folders)
     list.push(structuredClone(item))
   }
@@ -52,7 +53,7 @@ const clean = (s: unknown) =>
 
 export function gcs(source: string) {
   const data: unknown = JSON.parse(source.replace(/^\uFEFF/, ""))
-  if (!record(data)) throw Error("Ожидался файл GCS в формате JSON")
+  if (!record(data)) throw Error(tr("Ожидался файл GCS в формате JSON"))
   const rows: RecordItem[] = []
   let skipped = 0
   function walk(group: Category, items: unknown, path: string[]) {
@@ -135,12 +136,12 @@ export function gcs(source: string) {
     if (data.file_type === type + "_list") walk(category, data.rows, [])
     else walk(category, data[type === "equipment" ? "equipment" : type + "s"], [])
   }
-  if (!rows.length) throw Error("Нет поддерживаемых записей GCS. Проверьте формат файла.")
+  if (!rows.length) throw Error(tr("Нет поддерживаемых записей GCS. Проверьте формат файла."))
   return { rows, skipped }
 }
 
 export function catalogText(rows: RecordItem[]) {
-  if (!rows.length) throw Error("В подборке нет записей")
+  if (!rows.length) throw Error(tr("В подборке нет записей"))
   const json = JSON.stringify(rows).replace(/`/g, "\\u0060").replace(/</g, "\\u003c")
   return "---\ngurps-library: true\ntags: [gurps/library]\n---\n\n```gurps-catalog\n" + json + "\n```\n"
 }
@@ -148,7 +149,7 @@ export function catalogText(rows: RecordItem[]) {
 export function parseCatalog(text: string): RecordItem[] {
   const match = /^```gurps-catalog\s*\n([\s\S]*?)\n```/m.exec(text)
   const rows: unknown = JSON.parse(match?.[1] ?? text)
-  if (!listOf(rows, isRecordItem)) throw Error("Неверный формат подборки")
+  if (!listOf(rows, isRecordItem)) throw Error(tr("Неверный формат подборки"))
   return rows
 }
 

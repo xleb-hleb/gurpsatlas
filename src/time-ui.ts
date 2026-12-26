@@ -1,3 +1,4 @@
+import { tr, term } from "./i18n.ts"
 import type GurpsAtlas from "./main"
 import { stamp } from "./model"
 import { collect } from "./planner"
@@ -10,20 +11,22 @@ export function stopsFor(p: GurpsAtlas) {
 }
 
 export function timeOptions(p: GurpsAtlas) {
-  const d = new Dialog(p.app, "Остановки времени")
+  const d = new Dialog(p.app, tr("Остановки времени"))
   const active = d.pick(
-    "При перемотке",
+    tr("При перемотке"),
     [
-      ["yes", "Останавливаться на событиях"],
-      ["no", "Перематывать без остановок"]
+      ["yes", tr("Останавливаться на событиях")],
+      ["no", tr("Перематывать без остановок")]
     ],
     p.data.pauseEvents === false ? "no" : "yes"
   )
-  const distance = d.input("Расстояние встречи, м", String(p.data.meetingMetres ?? 1))
+  const distance = d.input(tr("Расстояние встречи, м"), String(p.data.meetingMetres ?? 1))
   d.help(
-    "Часы остановятся на сроке задания, сцене, событии, прибытии или при наибольшем сближении групп. Для группы учитывается её центр. Работает в обе стороны."
+    tr(
+      "Часы остановятся на сроке задания, сцене, событии, прибытии или при наибольшем сближении групп. Для группы учитывается её центр. Работает в обе стороны."
+    )
   )
-  d.submit("Сохранить", () => {
+  d.submit(tr("Сохранить"), () => {
     p.data.meetingMetres = asNumber(distance, 0, 1e7, false)
     p.data.pauseEvents = active.value === "yes"
     p.refresh()
@@ -38,22 +41,22 @@ export function travelTo(p: GurpsAtlas, to: number, apply: (at: number) => void,
   }
   const at = hits[0].at
   apply(at)
-  const d = new Dialog(p.app, "Остановка · " + stamp(p.data, at))
+  const d = new Dialog(p.app, tr("Остановка · ") + stamp(p.data, at))
   for (const hit of hits) {
     const row = d.form.createDiv({ cls: "ga-time-hit" })
     const map = p.data.maps.find((m) => m.id === hit.map)
-    row.createEl("small", { text: hit.kind + (map ? " · " + sceneLabel(p.data, map) : "") })
+    row.createEl("small", { text: term(hit.kind) + (map ? " · " + sceneLabel(p.data, map) : "") })
     row.createEl("strong", { text: hit.title })
     const tools = row.createDiv({ cls: "ga-tabs" })
     if (hit.file)
-      button(tools, "Открыть сцену", "book-open", () => {
+      button(tools, tr("Открыть сцену"), "book-open", () => {
         d.close()
         void p.openNote(hit.file!, "tab")
       })
     if (map)
       button(
         tools,
-        hit.file ? "Открыть карту" : "Открыть сцену",
+        hit.file ? tr("Открыть карту") : tr("Открыть сцену"),
         "map",
         asyncAction(async () => {
           d.close()
@@ -67,10 +70,10 @@ export function travelTo(p: GurpsAtlas, to: number, apply: (at: number) => void,
       )
   }
   const bar = d.form.createDiv({ cls: "ga-actions" })
-  button(bar, "Остаться", "pause", () => d.close())
+  button(bar, tr("Остаться"), "pause", () => d.close())
   if (Math.abs(to - at) > 1e-8) {
-    d.help("Цель перемотки · " + stamp(p.data, to))
-    button(bar, "Продолжить", "fast-forward", () => {
+    d.help(tr("Цель перемотки · ") + stamp(p.data, to))
+    button(bar, tr("Продолжить"), "fast-forward", () => {
       d.close()
       travelTo(p, to, apply, stops)
     }).addClass("mod-cta")

@@ -1,3 +1,4 @@
+import { tr, term, statName } from "./i18n.ts"
 import { Notice } from "obsidian"
 import type GurpsAtlas from "./main"
 import { type Scene, type Actor } from "./model"
@@ -28,7 +29,7 @@ import { Dialog, asNumber, button, type Choice } from "./ui"
 import { damageDice } from "./sheet"
 import { inactive } from "./rules"
 
-const options = (names: readonly string[]): Choice[] => names.map((n) => [n, n])
+const options = (names: readonly string[]): Choice[] => names.map((n) => [n, term(n)])
 const sign = (n: number) => (n > 0 ? "+" + n : String(n))
 function numberInput(el: HTMLInputElement) {
   el.type = "number"
@@ -37,11 +38,11 @@ function numberInput(el: HTMLInputElement) {
 }
 
 export function stances(p: GurpsAtlas, map: Scene, a: Actor) {
-  const d = new Dialog(p.app, a.name + " · манёвр и состояния")
+  const d = new Dialog(p.app, a.name + tr(" · манёвр и состояния"))
   const s = structuredClone(stance(a))
-  const move = d.pick("Манёвр", options(maneuvers), s.maneuver)
-  const posture = d.pick("Положение", options(postures), s.posture)
-  const status = a.instance ? d.input("Постоянное состояние", a.instance.status) : null
+  const move = d.pick(tr("Манёвр"), options(maneuvers), s.maneuver)
+  const posture = d.pick(tr("Положение"), options(postures), s.posture)
+  const status = a.instance ? d.input(tr("Постоянное состояние"), a.instance.status) : null
   const list = d.form.createDiv({ cls: "ga-effects-list" })
   function draw() {
     list.empty()
@@ -49,15 +50,15 @@ export function stances(p: GurpsAtlas, map: Scene, a: Actor) {
       const row = list.createDiv({ cls: "ga-line" })
       const name = row.createEl("input", {
         value: effect.name,
-        placeholder: "Состояние",
-        attr: { "aria-label": "Состояние" }
+        placeholder: tr("Состояние"),
+        attr: { "aria-label": tr("Состояние") }
       })
       name.oninput = () => (effect.name = name.value.trim())
       const time = numberInput(
         row.createEl("input", {
           value: String(effect.remaining ?? ""),
           placeholder: "∞",
-          attr: { "aria-label": "Ходов" }
+          attr: { "aria-label": tr("Ходов") }
         })
       )
       time.min = "1"
@@ -65,7 +66,7 @@ export function stances(p: GurpsAtlas, map: Scene, a: Actor) {
       time.oninput = () => (effect.remaining = time.value ? Number(time.value) : undefined)
       button(
         row,
-        "Снять",
+        tr("Снять"),
         "x",
         () => {
           s.effects.splice(i, 1)
@@ -77,26 +78,28 @@ export function stances(p: GurpsAtlas, map: Scene, a: Actor) {
   }
   draw()
   const bar = d.form.createDiv({ cls: "ga-tabs" })
-  for (const label of ["Оглушён", "Шок", "Горит", "Другое"])
+  for (const label of [tr("Оглушён"), tr("Шок"), tr("Горит"), tr("Другое")])
     button(bar, label, "plus", () => {
-      s.effects.push({ name: label === "Другое" ? "" : label, remaining: 1 })
+      s.effects.push({ name: label === tr("Другое") ? "" : label, remaining: 1 })
       draw()
     })
   d.help(
-    "Срок в ходах персонажа. 1 — до начала его следующего хода. Пустое поле оставляет эффект до ручного снятия."
+    tr(
+      "Срок в ходах персонажа. 1 — до начала его следующего хода. Пустое поле оставляет эффект до ручного снятия."
+    )
   )
-  d.submit("Применить", () => {
+  d.submit(tr("Применить"), () => {
     if (
       s.effects.some(
         (e) => !e.name || (e.remaining !== undefined && (!Number.isInteger(e.remaining) || e.remaining < 1))
       )
     )
-      throw Error("Укажите название и целое число ходов")
+      throw Error(tr("Укажите название и целое число ходов"))
     s.maneuver = move.value
     s.posture = posture.value
     a.stance = s
     if (status && a.instance) a.instance.status = status.value.trim()
-    record(map, a.name + " · " + (labels(a) || "Стоя"))
+    record(map, a.name + " · " + (labels(a) || tr("Стоя")))
     p.refresh()
   })
 }
@@ -105,8 +108,8 @@ export function breakdown(items: Adjustment[]) {
   return (
     items
       .filter((v) => v.on)
-      .map((v) => v.name + " " + sign(v.value))
-      .join(" · ") || "Без поправок"
+      .map((v) => term(v.name) + " " + sign(v.value))
+      .join(" · ") || tr("Без поправок")
   )
 }
 function adjustmentsForm(d: Dialog, map: Scene) {
@@ -122,9 +125,9 @@ function adjustmentsForm(d: Dialog, map: Scene) {
       item.on = tick.checked
       update()
     }
-    row.createSpan({ text: item.name })
+    row.createSpan({ text: term(item.name) })
     const input = numberInput(
-      row.createEl("input", { value: String(item.value), attr: { "aria-label": item.name } })
+      row.createEl("input", { value: String(item.value), attr: { "aria-label": term(item.name) } })
     )
     input.min = "-999"
     input.max = "999"
@@ -138,12 +141,14 @@ function adjustmentsForm(d: Dialog, map: Scene) {
   return items
 }
 export function modifierDialog(p: GurpsAtlas, map: Scene) {
-  const d = new Dialog(p.app, "Поправки · " + map.name)
+  const d = new Dialog(p.app, tr("Поправки · ") + map.name)
   d.help(
-    "Включённые поправки действуют на проверки 3d6 на этой карте, включая проверки из листов. На урон не влияют."
+    tr(
+      "Включённые поправки действуют на проверки 3d6 на этой карте, включая проверки из листов. На урон не влияют."
+    )
   )
   const items = adjustmentsForm(d, map)
-  d.submit("Сохранить на карте", () => {
+  d.submit(tr("Сохранить на карте"), () => {
     ;(map.battle ??= {}).adjustments = items
     p.refresh()
   })
@@ -152,14 +157,18 @@ export function modifierDialog(p: GurpsAtlas, map: Scene) {
 export function groupDialog(p: GurpsAtlas, map: Scene, group: Actor[]) {
   const d = new Dialog(
     p.app,
-    group.length === 1 ? "Проверка · " + group[0].name : "Групповая проверка · " + group.length
+    group.length === 1 ? tr("Проверка · ") + group[0].name : tr("Групповая проверка · ") + group.length
   )
   const actors = group.map((actor) => ({ actor, values: checks(actor) }))
   const keys = [...new Set(actors.flatMap((a) => [...a.values.keys()]))]
-  if (!keys.length) return void new Notice("Сначала задайте параметры жетонов")
-  const skill = d.pick("Характеристика или навык", options(keys), keys[0])
+  if (!keys.length) return void new Notice(tr("Сначала задайте параметры жетонов"))
+  const skill = d.pick(
+    tr("Характеристика или навык"),
+    keys.map((k) => [k, statName(k)]),
+    keys[0]
+  )
   const mods = adjustmentsForm(d, map)
-  const extra = numberInput(d.input("Разовая поправка", "0"))
+  const extra = numberInput(d.input(tr("Разовая поправка"), "0"))
   const results = d.form.createDiv({ cls: "ga-group-results" })
   function draw(roll = false) {
     const delta = sum(mods) + asNumber(extra)
@@ -169,7 +178,7 @@ export function groupDialog(p: GurpsAtlas, map: Scene, group: Actor[]) {
       const base = values.get(skill.value)
       row.createEl("strong", { text: actor.name })
       if (base === undefined) {
-        row.createSpan({ text: "Нет значения" })
+        row.createSpan({ text: tr("Нет значения") })
         continue
       }
       row.createSpan({ text: base + " " + sign(delta) + " = " + (base + delta) })
@@ -180,7 +189,7 @@ export function groupDialog(p: GurpsAtlas, map: Scene, group: Actor[]) {
           " = " +
           result.total +
           " · " +
-          result.outcome +
+          term(result.outcome) +
           " (" +
           sign(result.margin) +
           ")"
@@ -188,7 +197,7 @@ export function groupDialog(p: GurpsAtlas, map: Scene, group: Actor[]) {
           text: detail,
           cls: result.outcome.includes("успех") || result.outcome === "Успех" ? "ga-good" : "ga-low"
         })
-        record(map, actor.name + " · " + skill.value + " " + result.target + " · " + detail)
+        record(map, actor.name + " · " + statName(skill.value) + " " + result.target + " · " + detail)
       }
     }
     if (roll) p.refresh()
@@ -201,9 +210,9 @@ export function groupDialog(p: GurpsAtlas, map: Scene, group: Actor[]) {
     if (d.form.checkValidity()) draw()
     else results.empty()
   }
-  d.help("Поправки здесь разовые. Разница в скобках — итоговый уровень минус сумма 3d6.")
+  d.help(tr("Поправки здесь разовые. Разница в скобках — итоговый уровень минус сумма 3d6."))
   const buttons = d.form.createDiv({ cls: "ga-actions" })
-  button(buttons, "Готово", "check", () => d.close())
+  button(buttons, tr("Готово"), "check", () => d.close())
   const run = () => {
     try {
       if (d.form.reportValidity()) draw(true)
@@ -211,7 +220,7 @@ export function groupDialog(p: GurpsAtlas, map: Scene, group: Actor[]) {
       new Notice(String(e))
     }
   }
-  button(buttons, "Бросить 3d6", "dices", run).addClass("mod-cta")
+  button(buttons, tr("Бросить 3d6"), "dices", run).addClass("mod-cta")
   d.form.onsubmit = (e) => {
     e.preventDefault()
     run()
@@ -221,29 +230,29 @@ export function groupDialog(p: GurpsAtlas, map: Scene, group: Actor[]) {
 
 export function strikeDialog(p: GurpsAtlas, map: Scene, preferred?: Actor) {
   const targets = order(map).filter((a) => a.instance)
-  if (!targets.length) return void new Notice("Для расчёта урона задайте параметры хотя бы одному жетону")
+  if (!targets.length) return void new Notice(tr("Для расчёта урона задайте параметры хотя бы одному жетону"))
   const attacker = map.actors.find((a) => a.id === turnOf(p.data, map).actor)
-  const d = new Dialog(p.app, "Попадание" + (attacker ? " · " + attacker.name : ""))
+  const d = new Dialog(p.app, tr("Попадание") + (attacker ? " · " + attacker.name : ""))
   d.form.addClass("ga-strike")
   const target = d.pick(
-    "Цель",
+    tr("Цель"),
     targets.map((a) => [a.id, a.name + " · " + a.instance!.hp + " HP"]),
     (preferred?.instance ? preferred : (targets.find((a) => a !== attacker) ?? targets[0])).id
   )
   const get = () => targets.find((a) => a.id === target.value)!
-  const zone = d.pick("Зона", options(areas), areas[0])
+  const zone = d.pick(tr("Зона"), options(areas), areas[0])
   const type = d.pick(
-    "Тип урона",
-    Object.entries(damageTypes).map(([v, n]) => [v, n + " · " + v]),
+    tr("Тип урона"),
+    Object.entries(damageTypes).map(([v, n]) => [v, term(n) + " · " + v]),
     "cr"
   )
-  const armor = numberInput(d.input("DR зоны без костей", String(get().instance!.stats.DR)))
-  const raw = numberInput(d.input("Базовый урон", "1"))
-  const dice = d.input("Бросок урона", "1d6")
+  const armor = numberInput(d.input(tr("DR зоны без костей"), String(get().instance!.stats.DR)))
+  const raw = numberInput(d.input(tr("Базовый урон"), "1"))
+  const dice = d.input(tr("Бросок урона"), "1d6")
   const attacks = attacker?.instance?.rolls.filter((r) => r.damage && !r.name.startsWith(inactive)) ?? []
   if (attacks.length) {
     const pick = d.pick(
-      "Атака",
+      tr("Атака"),
       attacks.map((r, i) => [String(i), r.name + " · " + r.damage]),
       "0"
     )
@@ -253,10 +262,10 @@ export function strikeDialog(p: GurpsAtlas, map: Scene, preferred?: Actor) {
     }
   }
   const faces = d.help("")
-  button(d.form, "Бросить урон", "dices", () => {
+  button(d.form, tr("Бросить урон"), "dices", () => {
     try {
       const { count, modifier } = damageDice(dice.value)
-      if (count < 1 || count > 100) throw Error("От 1 до 100 кубиков")
+      if (count < 1 || count > 100) throw Error(tr("От 1 до 100 кубиков"))
       const values = Array.from({ length: count }, () => 1 + Math.floor(Math.random() * 6))
       const total = values.reduce((a, b) => a + b) + modifier
       raw.value = String(Math.max(type.value === "cr" ? 0 : 1, total))
@@ -285,7 +294,7 @@ export function strikeDialog(p: GurpsAtlas, map: Scene, preferred?: Actor) {
       result.through +
       " × " +
       result.factor +
-      (Number.isFinite(result.cap) ? " · предел " + result.cap : "")
+      (Number.isFinite(result.cap) ? tr(" · предел ") + result.cap : "")
     return { victim, s, result, detail }
   }
   function update() {
@@ -297,7 +306,7 @@ export function strikeDialog(p: GurpsAtlas, map: Scene, preferred?: Actor) {
         text: "−" + result.loss + " HP   ·   " + s.hp + " → " + (s.hp - result.loss)
       })
     } catch {
-      preview.setText("Проверьте значения урона и DR")
+      preview.setText(tr("Проверьте значения урона и DR"))
     }
   }
   target.onchange = () => {
@@ -308,15 +317,17 @@ export function strikeDialog(p: GurpsAtlas, map: Scene, preferred?: Actor) {
   d.form.onchange = update
   update()
   d.help(
-    "Расчёт для обычного человека. Для черепа добавляется DR 2. Особые свойства, делитель брони и последствия травмы учитывайте вручную."
+    tr(
+      "Расчёт для обычного человека. Для черепа добавляется DR 2. Особые свойства, делитель брони и последствия травмы учитывайте вручную."
+    )
   )
-  d.submit("Применить к HP", () => {
+  d.submit(tr("Применить к HP"), () => {
     const { victim, result } = calculate()
     applyStrike(
       map,
       victim,
       result.loss,
-      victim.name + " · " + zone.value + " · " + type.value + " · −" + result.loss + " HP"
+      victim.name + " · " + term(zone.value) + " · " + type.value + " · −" + result.loss + " HP"
     )
     p.refresh()
   })
@@ -335,7 +346,7 @@ export function roundBar(p: GurpsAtlas, map: Scene, root: HTMLElement, focus: (a
   const orderList = order(map)
   const strip = root.createDiv({ cls: "ga-rounds" })
   const here = orderList.findIndex((a) => a.id === turn.actor)
-  strip.createEl("strong", { text: "Раунд " + turn.round })
+  strip.createEl("strong", { text: tr("Раунд ") + turn.round })
   const track = strip.createDiv({ cls: "ga-turn-track" })
   for (const [i, a] of orderList.entries()) {
     const b = button(track, i + 1 + "  " + a.name, "", () => focus(a))
@@ -346,7 +357,7 @@ export function roundBar(p: GurpsAtlas, map: Scene, root: HTMLElement, focus: (a
   if (active) track.scrollLeft = active.offsetLeft - track.clientWidth / 2 + active.clientWidth / 2
   button(
     strip,
-    "Сбросить ходы",
+    tr("Сбросить ходы"),
     "rotate-ccw",
     () => {
       resetTurns(p.data, map)
@@ -354,7 +365,7 @@ export function roundBar(p: GurpsAtlas, map: Scene, root: HTMLElement, focus: (a
     },
     true
   )
-  button(strip, here < 0 ? "Начать бой" : "Следующий ход", "step-forward", () => {
+  button(strip, here < 0 ? tr("Начать бой") : tr("Следующий ход"), "step-forward", () => {
     const next = advance(p.data, map)
     if (next) focus(next)
     p.refresh()

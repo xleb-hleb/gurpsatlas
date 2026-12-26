@@ -1,10 +1,13 @@
 import test from "node:test"
+import { setLanguage } from "../src/i18n.ts"
 import assert from "node:assert/strict"
 import { blank, instantiate, newBody, readSheet } from "../src/sheet.ts"
 import { sheetText } from "../src/mentor.ts"
 import { calendarDate, stamp } from "../src/model.ts"
 import { connections } from "../src/dependencies.ts"
 import { enabledName } from "../src/rules.ts"
+
+setLanguage("ru")
 
 test("Identical templates produce independent actors, including both endpoints", () => {
   const sheet = blank("Волк")

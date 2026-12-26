@@ -1,3 +1,4 @@
+import { locale, tr } from "./i18n.ts"
 import { Notice } from "obsidian"
 import type GurpsAtlas from "./main"
 import {
@@ -44,7 +45,7 @@ function picker(
 ) {
   const el = parent.createEl("label")
   el.createSpan({ text: label })
-  const control = select(el, [["", "Нет"], ...choices], value)
+  const control = select(el, [["", tr("Нет")], ...choices], value)
   control.setAttribute("aria-label", label)
   control.onchange = () => set(control.value)
   return control
@@ -54,17 +55,19 @@ function editTable(p: GurpsAtlas, done: (id: string) => void, source?: Table) {
   const table: Table = source
     ? structuredClone(source)
     : { id: crypto.randomUUID(), name: "", rows: [newRow()] }
-  const d = new Dialog(p.app, source ? "Изменить таблицу" : "Новая таблица встреч")
+  const d = new Dialog(p.app, source ? tr("Изменить таблицу") : tr("Новая таблица встреч"))
   d.modalEl.addClass("ga-table-modal")
-  const name = d.input("Название", table.name, "Например, Ночной тракт")
+  const name = d.input(tr("Название"), table.name, tr("Например, Ночной тракт"))
   d.help(
-    "Сумма 3d6 — от 3 до 18. Пустая местность подходит для всех. Точное совпадение важнее общей строки. Пропущенная сумма означает, что встречи нет."
+    tr(
+      "Сумма 3d6 — от 3 до 18. Пустая местность подходит для всех. Точное совпадение важнее общей строки. Пропущенная сумма означает, что встречи нет."
+    )
   )
   const list = d.form.createDiv({ cls: "ga-table-rows" })
   const files: Choice[] = p.app.vault
     .getMarkdownFiles()
     .map((f) => [f.path, f.path.slice(0, -3)] as Choice)
-    .sort((a, b) => a[1].localeCompare(b[1], "ru"))
+    .sort((a, b) => a[1].localeCompare(b[1], locale()))
   const tables = format((p.data.tables ?? []).filter((v) => v.id !== table.id))
   const packs = format(p.data.packs ?? [])
   function draw() {
@@ -73,19 +76,19 @@ function editTable(p: GurpsAtlas, done: (id: string) => void, source?: Table) {
       const card = list.createDiv({ cls: "ga-table-entry" })
       const line = card.createDiv({ cls: "ga-result-fields" })
       for (const [key, text] of [
-        ["min", "От"],
-        ["max", "До"]
+        ["min", tr("От")],
+        ["max", tr("До")]
       ] as const) {
         const num = field(line, text, String(r[key]), (v) => (r[key] = +v), "number")
         num.min = "3"
         num.max = "18"
         num.required = true
       }
-      field(line, "Местность", r.terrain, (v) => (r.terrain = v)).placeholder = "Любая"
-      field(line, "Результат", r.text, (v) => (r.text = v)).placeholder = "Что происходит"
+      field(line, tr("Местность"), r.terrain, (v) => (r.terrain = v)).placeholder = tr("Любая")
+      field(line, tr("Результат"), r.text, (v) => (r.text = v)).placeholder = tr("Что происходит")
       button(
         line,
-        "Удалить строку",
+        tr("Удалить строку"),
         "trash-2",
         () => {
           table.rows.splice(i, 1)
@@ -104,37 +107,37 @@ function editTable(p: GurpsAtlas, done: (id: string) => void, source?: Table) {
             r.loot
           ]
             .filter(Boolean)
-            .join(" · ") || "Заметка, добыча, вложенная таблица или столкновение"
+            .join(" · ") || tr("Заметка, добыча, вложенная таблица или столкновение")
         )
       }
       caption()
       const links = extra.createDiv({ cls: "ga-links-grid" })
-      picker(links, "Сцена, лист или заметка", files, r.file, (v) => (r.file = v))
-      field(links, "Добыча", r.loot, (v) => (r.loot = v))
-      picker(links, "Вложенная таблица", tables, r.next, (v) => (r.next = v))
-      picker(links, "Столкновение", packs, r.pack, (v) => (r.pack = v))
+      picker(links, tr("Сцена, лист или заметка"), files, r.file, (v) => (r.file = v))
+      field(links, tr("Добыча"), r.loot, (v) => (r.loot = v))
+      picker(links, tr("Вложенная таблица"), tables, r.next, (v) => (r.next = v))
+      picker(links, tr("Столкновение"), packs, r.pack, (v) => (r.pack = v))
       extra.onchange = caption
     })
   }
   draw()
-  button(d.form, "Добавить строку", "plus", () => {
+  button(d.form, tr("Добавить строку"), "plus", () => {
     const from = Math.min(18, (table.rows.at(-1)?.max ?? 2) + 1)
     table.rows.push(newRow(from, 18))
     draw()
     list.lastElementChild?.querySelector("input")?.focus()
   })
   if (source)
-    button(d.form, "Удалить таблицу", "trash-2", () => {
+    button(d.form, tr("Удалить таблицу"), "trash-2", () => {
       if (p.data.tables?.some((t) => t.rows.some((r) => r.next === table.id)))
-        return void new Notice("Сначала уберите ссылки на таблицу из других таблиц.")
-      confirmAction(p.app, "Удалить таблицу «" + source.name + "»?", () => {
+        return void new Notice(tr("Сначала уберите ссылки на таблицу из других таблиц."))
+      confirmAction(p.app, tr("Удалить таблицу «") + source.name + "»?", () => {
         p.data.tables = p.data.tables?.filter((t) => t.id !== table.id)
         p.save()
         done("")
         d.close()
       })
     })
-  d.submit("Сохранить таблицу", () => {
+  d.submit(tr("Сохранить таблицу"), () => {
     table.name = name.value.trim()
     for (const r of table.rows) {
       r.terrain = r.terrain.trim()
@@ -143,7 +146,7 @@ function editTable(p: GurpsAtlas, done: (id: string) => void, source?: Table) {
     }
     const all = (p.data.tables ??= [])
     if (all.some((v) => v.name === table.name && v.id !== table.id))
-      throw Error("Таблица с таким названием уже есть")
+      throw Error(tr("Таблица с таким названием уже есть"))
     validateTable(table, all)
     if (source) Object.assign(source, table)
     else all.push(table)
@@ -158,34 +161,36 @@ export function savePack(p: GurpsAtlas, map: Scene, group: Actor[], aspect: numb
   )
 }
 function packEditor(p: GurpsAtlas, pack: Pack, done?: () => void) {
-  const d = new Dialog(p.app, done ? "Изменить столкновение" : "Сохранить расстановку")
-  const name = d.input("Название", pack.name, "Например, Засада у переправы")
+  const d = new Dialog(p.app, done ? tr("Изменить столкновение") : tr("Сохранить расстановку"))
+  const name = d.input(tr("Название"), pack.name, tr("Например, Засада у переправы"))
   d.help(
-    "0 — сразу. Для подкрепления укажите, через сколько раундов оно появится. Расстояния между жетонами сохранятся в метрах."
+    tr(
+      "0 — сразу. Для подкрепления укажите, через сколько раундов оно появится. Расстояния между жетонами сохранятся в метрах."
+    )
   )
   const list = d.form.createDiv({ cls: "ga-pack-members" })
   for (const m of pack.members) {
     const row = list.createDiv()
     const info = row.createDiv()
     info.createEl("strong", { text: m.name })
-    info.createEl("small", { text: m.file || "Без листа · постоянные параметры" })
-    const delay = field(row, "Задержка, раундов", String(m.delay), (v) => (m.delay = +v), "number")
+    info.createEl("small", { text: m.file || tr("Без листа · постоянные параметры") })
+    const delay = field(row, tr("Задержка, раундов"), String(m.delay), (v) => (m.delay = +v), "number")
     delay.min = "0"
     delay.max = "999"
     delay.required = true
   }
-  d.submit("Сохранить", () => {
+  d.submit(tr("Сохранить"), () => {
     const all = (p.data.packs ??= [])
     pack.name = name.value.trim()
     if (!pack.name || all.some((t) => t.name === pack.name && t.id !== pack.id))
-      throw Error("Укажите уникальное название")
-    if (!pack.members.some((m) => m.delay === 0)) throw Error("Хотя бы один жетон должен появиться сразу")
+      throw Error(tr("Укажите уникальное название"))
+    if (!pack.members.some((m) => m.delay === 0)) throw Error(tr("Хотя бы один жетон должен появиться сразу"))
     const old = all.find((t) => t.id === pack.id)
     if (old) Object.assign(old, pack)
     else all.push(pack)
     p.save()
     done?.()
-    new Notice("Столкновение сохранено · " + pack.name)
+    new Notice(tr("Столкновение сохранено · ") + pack.name)
   })
 }
 
@@ -197,7 +202,7 @@ export function deploy(
   aspect: number,
   selectGroup: (actors: Actor[]) => void
 ) {
-  const d = new Dialog(p.app, "Разместить · " + pack.name)
+  const d = new Dialog(p.app, tr("Разместить · ") + pack.name)
   const members = structuredClone(pack.members)
   const groups = new Map<number, string[]>()
   for (const m of members) {
@@ -205,11 +210,11 @@ export function deploy(
     groups.get(m.delay)!.push(m.name)
   }
   for (const [n, names] of [...groups].sort(([a], [b]) => a - b)) {
-    d.form.createEl("strong", { text: n ? "Раунд " + (turnOf(p.data, map).round + n) : "Сразу" })
+    d.form.createEl("strong", { text: n ? tr("Раунд ") + (turnOf(p.data, map).round + n) : tr("Сразу") })
     d.help(names.join(", "))
   }
-  d.help("Листы будут прочитаны заново. Для каждого жетона диапазоны разыгрываются независимо.")
-  d.submit("Разместить на карте", async () => {
+  d.help(tr("Листы будут прочитаны заново. Для каждого жетона диапазоны разыгрываются независимо."))
+  d.submit(tr("Разместить на карте"), async () => {
     const cache = new Map<string, Sheet>()
     async function load(member: Member) {
       if (!member.file && !member.sheetId) return
@@ -218,7 +223,7 @@ export function deploy(
         ? vault.getMarkdownFiles().find((f) => p.sheetId(f) === member.sheetId)
         : vault.getFileByPath(member.file)
       if (!file) {
-        if (member.file && !member.sheetId) throw Error("Файл не найден · " + member.file)
+        if (member.file && !member.sheetId) throw Error(tr("Файл не найден · ") + member.file)
         return
       }
       member.file = file.path
@@ -231,37 +236,37 @@ export function deploy(
     }
     const [first, ...rest] = await buildWaves({ ...pack, members }, map, target, aspect, load)
     if (!p.data.maps.includes(map) || p.data.current !== map.id)
-      throw Error("Карта изменилась. Выберите точку заново.")
+      throw Error(tr("Карта изменилась. Выберите точку заново."))
     map.actors.push(...first.actors)
     ;(map.waves ??= []).push(...rest)
-    record(map, "Расстановка · " + pack.name + " · " + first.actors.length)
+    record(map, tr("Расстановка · ") + pack.name + " · " + first.actors.length)
     selectGroup(first.actors)
     p.refresh()
   })
 }
 
 export function reserves(p: GurpsAtlas, map: Scene) {
-  const d = new Dialog(p.app, "Подкрепление · " + map.name)
+  const d = new Dialog(p.app, tr("Подкрепление · ") + map.name)
   const round = turnOf(p.data, map).round
   for (const wave of map.waves ?? []) {
-    d.form.createEl("strong", { text: "Раунд " + (round + wave.delay) + " · " + wave.name })
+    d.form.createEl("strong", { text: tr("Раунд ") + (round + wave.delay) + " · " + wave.name })
     d.help(wave.actors.map((a) => a.name).join(", "))
     const bar = d.form.createDiv({ cls: "ga-tabs" })
-    button(bar, "Ввести сейчас", "users", () => {
+    button(bar, tr("Ввести сейчас"), "users", () => {
       arrive(map, wave)
-      record(map, wave.name + " · подкрепление введено")
+      record(map, wave.name + tr(" · подкрепление введено"))
       d.close()
       p.refresh()
     })
-    button(bar, "Отменить волну", "trash-2", () =>
-      confirmAction(p.app, "Убрать ожидающую группу?", () => {
+    button(bar, tr("Отменить волну"), "trash-2", () =>
+      confirmAction(p.app, tr("Убрать ожидающую группу?"), () => {
         map.waves = map.waves?.filter((v) => v !== wave)
         p.refresh()
         d.close()
       })
     )
   }
-  button(d.form, "Закрыть", "x", () => d.close())
+  button(d.form, tr("Закрыть"), "x", () => d.close())
   d.open()
 }
 
@@ -272,8 +277,8 @@ function journal(p: GurpsAtlas, steps: Step[], terrain: string) {
     .map(({ table, total, row }) =>
       [
         table + " · " + total,
-        row?.text || (!row ? "Без встречи" : ""),
-        row?.loot ? "Добыча — " + row.loot : "",
+        row?.text || (!row ? tr("Без встречи") : ""),
+        row?.loot ? tr("Добыча — ") + row.loot : "",
         row?.file ? "[[" + row.file.slice(0, -3) + "]]" : "",
         p.data.packs?.find((t) => t.id === row?.pack)?.name
       ]
@@ -290,20 +295,20 @@ function journal(p: GurpsAtlas, steps: Step[], terrain: string) {
     text: detail
   })
   p.save()
-  new Notice("Встреча добавлена в журнал")
+  new Notice(tr("Встреча добавлена в журнал"))
 }
 
 export function encounters(p: GurpsAtlas, tools: Tools = {}, start: "tables" | "packs" = "tables") {
-  const d = new Dialog(p.app, "Встречи")
+  const d = new Dialog(p.app, tr("Встречи"))
   d.modalEl.addClass("ga-encounters")
   const nav = d.form.createDiv({ cls: "ga-tabs" })
   const inner = d.form.createDiv({ cls: "ga-encounter-body" })
   const map = p.data.maps.find((m) => m.id === p.data.current)
   let selected = p.data.tables?.[0]?.id ?? ""
   let terrain = map?.terrain ?? ""
-  const tablesTab = button(nav, "Таблицы 3d6", "dices", () => tables())
-  const packsTab = button(nav, "Столкновения", "swords", packs)
-  button(nav, "Закрыть", "x", () => d.close(), true)
+  const tablesTab = button(nav, tr("Таблицы 3d6"), "dices", () => tables())
+  const packsTab = button(nav, tr("Столкновения"), "swords", packs)
+  button(nav, tr("Закрыть"), "x", () => d.close(), true)
   function reset(tab: HTMLElement) {
     for (const t of [tablesTab, packsTab]) t.toggleClass("mod-cta", t === tab)
     inner.empty()
@@ -316,19 +321,21 @@ export function encounters(p: GurpsAtlas, tools: Tools = {}, start: "tables" | "
   function packs() {
     reset(packsTab)
     if (tools.save)
-      button(inner, "Сохранить выделение", "save", () => {
+      button(inner, tr("Сохранить выделение"), "save", () => {
         d.close()
         tools.save?.()
       })
     if (map?.waves?.length)
-      button(inner, "Ожидают подкрепления · " + map.waves.length, "users", () => {
+      button(inner, tr("Ожидают подкрепления · ") + map.waves.length, "users", () => {
         d.close()
         reserves(p, map)
       })
     if (!p.data.packs?.length)
       inner.createDiv({
         cls: "ga-hint",
-        text: "Выделите жетоны в атласе и нажмите правой кнопкой на свободном месте карты → «Сохранить столкновение»."
+        text: tr(
+          "Выделите жетоны в атласе и нажмите правой кнопкой на свободном месте карты → «Сохранить столкновение»."
+        )
       })
     for (const pack of p.data.packs ?? []) {
       const card = inner.createDiv({ cls: "ga-table-entry" })
@@ -338,20 +345,24 @@ export function encounters(p: GurpsAtlas, tools: Tools = {}, start: "tables" | "
         text: pack.members.map((m) => m.name + (m.delay ? " (+" + m.delay + ")" : "")).join(", ")
       })
       const bar = card.createDiv({ cls: "ga-tabs" })
-      button(bar, "Разместить", "map-pin", () => drop(pack))
-      button(bar, "Изменить", "pencil", () => packEditor(p, structuredClone(pack), packs), true)
+      button(bar, tr("Разместить"), "map-pin", () => drop(pack))
+      button(bar, tr("Изменить"), "pencil", () => packEditor(p, structuredClone(pack), packs), true)
       button(
         bar,
-        "Удалить",
+        tr("Удалить"),
         "trash-2",
         () => {
           if (p.data.tables?.some((t) => t.rows.some((r) => r.pack === pack.id)))
-            return void new Notice("Сначала уберите столкновение из таблиц встреч.")
-          confirmAction(p.app, "Удалить шаблон «" + pack.name + "»? Жетоны на карте останутся.", () => {
-            p.data.packs = p.data.packs?.filter((a) => a !== pack)
-            p.save()
-            packs()
-          })
+            return void new Notice(tr("Сначала уберите столкновение из таблиц встреч."))
+          confirmAction(
+            p.app,
+            tr("Удалить шаблон «") + pack.name + tr("»? Жетоны на карте останутся."),
+            () => {
+              p.data.packs = p.data.packs?.filter((a) => a !== pack)
+              p.save()
+              packs()
+            }
+          )
         },
         true
       )
@@ -370,13 +381,15 @@ export function encounters(p: GurpsAtlas, tools: Tools = {}, start: "tables" | "
       selected = table.id
       const choice = select(bar, format(all), selected)
       choice.onchange = () => change(choice.value)
-      button(bar, "Изменить таблицу", "pencil", () => editTable(p, change, table), true)
+      button(bar, tr("Изменить таблицу"), "pencil", () => editTable(p, change, table), true)
     }
-    button(bar, "Новая таблица", "plus", () => editTable(p, change))
+    button(bar, tr("Новая таблица"), "plus", () => editTable(p, change))
     if (!table) {
       inner.createDiv({
         cls: "ga-hint",
-        text: "Задайте диапазоны сумм от 3 до 18. К каждому исходу можно добавить добычу, заметку или следующую таблицу."
+        text: tr(
+          "Задайте диапазоны сумм от 3 до 18. К каждому исходу можно добавить добычу, заметку или следующую таблицу."
+        )
       })
       return
     }
@@ -384,7 +397,7 @@ export function encounters(p: GurpsAtlas, tools: Tools = {}, start: "tables" | "
     if (terrain && !places.includes(terrain)) places.push(terrain)
     const site = picker(
       inner,
-      "Местность",
+      tr("Местность"),
       places.map((name) => [name, name]),
       terrain,
       (v) => {
@@ -396,7 +409,7 @@ export function encounters(p: GurpsAtlas, tools: Tools = {}, start: "tables" | "
         tables()
       }
     )
-    site.options[0].text = "Без условий"
+    site.options[0].text = tr("Без условий")
     const bands = inner.createDiv({ cls: "ga-roll-bands" })
     for (let n = 3; n <= 18; n++) {
       const r = outcome(table, terrain, n)
@@ -408,7 +421,7 @@ export function encounters(p: GurpsAtlas, tools: Tools = {}, start: "tables" | "
         r?.file ||
         all.find((t) => t.id === r?.next)?.name ||
         p.data.packs?.find((t) => t.id === r?.pack)?.name ||
-        "Без встречи"
+        tr("Без встречи")
     }
     const result = inner.createDiv({ cls: "ga-rolled" })
     function roll() {
@@ -422,25 +435,25 @@ export function encounters(p: GurpsAtlas, tools: Tools = {}, start: "tables" | "
         const { dice, total, row } = step
         card.createEl("small", { text: step.table + " · " + dice.join(" + ") + " = " + total })
         if (!row) {
-          card.createEl("strong", { text: "Без встречи" })
+          card.createEl("strong", { text: tr("Без встречи") })
           continue
         }
         if (row.text) card.createEl("strong", { text: row.text })
-        if (row.loot) card.createDiv({ text: "Добыча — " + row.loot })
+        if (row.loot) card.createDiv({ text: tr("Добыча — ") + row.loot })
         if (row.file)
           button(card, row.file.slice(0, -3), "file-text", () => {
             d.close()
             void p.openNote(row.file, "tab")
           })
         const pack = p.data.packs?.find((t) => t.id === row.pack)
-        if (pack) button(card, "Разместить · " + pack.name, "swords", () => drop(pack))
+        if (pack) button(card, tr("Разместить · ") + pack.name, "swords", () => drop(pack))
       }
-      const log = button(result, "Записать в журнал", "notebook-pen", () => {
+      const log = button(result, tr("Записать в журнал"), "notebook-pen", () => {
         journal(p, steps, terrain)
         log.disabled = true
       })
     }
-    const cast = button(inner, "Бросить 3d6", "dices", () => guard(roll))
+    const cast = button(inner, tr("Бросить 3d6"), "dices", () => guard(roll))
     cast.addClass("mod-cta")
     inner.insertBefore(cast, result)
   }

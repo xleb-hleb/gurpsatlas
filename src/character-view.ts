@@ -1,6 +1,7 @@
+import { tr, term, statName, itemLabel } from "./i18n.ts"
 import { folderControls } from "./folder-ui"
 import { layout, type Section } from "./folders"
-import { Notice, setIcon, TFile } from "obsidian"
+import { MarkdownRenderChild, Notice, setIcon, TFile } from "obsidian"
 import type GurpsAtlas from "./main"
 import { connections, range, readable, signed } from "./dependencies"
 import { button } from "./ui"
@@ -28,7 +29,7 @@ function toggle(parent: HTMLElement, label: string, on: boolean, change: (value:
   const box = parent.createEl("input", {
     type: "checkbox",
     cls: "ga-switch",
-    attr: { "aria-label": label, title: "Учитывать · " + label }
+    attr: { "aria-label": label, title: tr("Учитывать · ") + label }
   })
   box.checked = on
   box.onchange = () => change(box.checked)
@@ -38,7 +39,7 @@ function groupTitle(parent: HTMLElement, title: string, symbol: string, edit: ()
   const bar = parent.createDiv({ cls: "ga-section-head" })
   icon(bar, symbol)
   bar.createEl("strong", { text: title })
-  button(bar, "Редактировать · " + title, "pencil", edit, true)
+  button(bar, tr("Редактировать · ") + title, "pencil", edit, true)
 }
 
 export function registerCharacterSheets(plugin: GurpsAtlas) {
@@ -50,6 +51,11 @@ export function registerCharacterSheets(plugin: GurpsAtlas) {
     states.set(file, prefs)
     const view = new CharacterView(plugin, file, el, prefs)
     view.render(source)
+    const child = new MarkdownRenderChild(el)
+    const redraw = () => view.translate()
+    plugin.redrawSheets.add(redraw)
+    child.register(() => plugin.redrawSheets.delete(redraw))
+    ctx.addChild(child)
   })
 }
 
@@ -84,7 +90,7 @@ class CharacterView {
       const updated = await this.plugin.app.vault.process(this.file, (text) => {
         const region = sheetRegion(text)
         if (!region || region.body.trim().replace(/\r/g, "") !== this.source.trim().replace(/\r/g, ""))
-          throw Error("Лист обновлён в другом окне. Повторите изменение.")
+          throw Error(tr("Лист обновлён в другом окне. Повторите изменение."))
         const doc = readSheet(text, this.file.basename)
         apply(doc.sheet)
         return doc.write(doc.sheet)
@@ -100,6 +106,9 @@ class CharacterView {
     }
   }
 
+  translate() {
+    this.render(this.source)
+  }
   render(source: string) {
     this.source = source
     this.root.empty()
@@ -112,7 +121,7 @@ class CharacterView {
       this.attributes()
       const nav = this.root.createDiv({ cls: "ga-sheet-nav" })
       for (const page of pages) {
-        const tab = button(nav, page, "", () => {
+        const tab = button(nav, term(page), "", () => {
           this.prefs.page = page
           this.prefs.search = ""
           this.prefs.focus = ""
@@ -124,8 +133,8 @@ class CharacterView {
         const search = nav.createEl("input", {
           type: "search",
           value: this.prefs.search,
-          placeholder: "Поиск",
-          attr: { "aria-label": "Поиск по листу" }
+          placeholder: tr("Поиск"),
+          attr: { "aria-label": tr("Поиск по листу") }
         })
         search.oninput = () => {
           this.prefs.search = search.value
@@ -138,7 +147,7 @@ class CharacterView {
       this.body()
     } catch (e) {
       this.root.createDiv({ cls: "ga-warnings", text: String(e) })
-      button(this.root, "Открыть редактор", "pencil", () => this.edit())
+      button(this.root, tr("Открыть редактор"), "pencil", () => this.edit())
     }
   }
 
@@ -154,8 +163,10 @@ class CharacterView {
     const details = head.createDiv({ cls: "ga-bio" })
     const title = details.createDiv({ cls: "ga-title" })
     title.createEl("strong", { text: s.name })
-    if (s.profile.Очки) title.createSpan({ text: s.profile.Очки + " очк." })
-    const meta = [s.profile.Игрок, s.profile.Раса, s.profile.ТУ ? "ТУ " + s.profile.ТУ : ""].filter(Boolean)
+    if (s.profile.Очки) title.createSpan({ text: s.profile.Очки + tr(" очк.") })
+    const meta = [s.profile.Игрок, s.profile.Раса, s.profile.ТУ ? tr("ТУ ") + s.profile.ТУ : ""].filter(
+      Boolean
+    )
     if (meta.length) details.createDiv({ cls: "ga-subtle", text: meta.join(" · ") })
     const health = details.createDiv({ cls: "ga-pools" })
     for (const key of ["hp", "fp"] as const) {
@@ -170,16 +181,17 @@ class CharacterView {
           sheet[key] = value === max ? "" : String(value)
         })
       pool.createEl("strong", { text: stat })
-      if (!varying) button(pool, "Уменьшить " + stat, "minus", () => adjust(-1), true)
+      if (!varying) button(pool, tr("Уменьшить ") + stat, "minus", () => adjust(-1), true)
       pool.createSpan({ text })
       if (!varying)
-        button(pool, "Восстановить " + stat, "plus", () => adjust(1), true).disabled = this.low[key] >= max
+        button(pool, tr("Восстановить ") + stat, "plus", () => adjust(1), true).disabled =
+          this.low[key] >= max
       const meter = pool.createDiv({ cls: "ga-meter" })
       meter.createDiv().style.width = (max ? Math.max(0, Math.min(1, this.low[key] / max)) * 100 : 0) + "%"
     }
     const actions = head.createDiv({ cls: "ga-sheet-actions" })
-    button(actions, "Изменить", "pencil", () => this.edit()).addClass("mod-cta")
-    button(actions, "Кубики", "dices", () => this.plugin.dice())
+    button(actions, tr("Изменить"), "pencil", () => this.edit()).addClass("mod-cta")
+    button(actions, tr("Кубики"), "dices", () => this.plugin.dice())
   }
 
   private attributes() {
@@ -190,19 +202,19 @@ class CharacterView {
       const group = primary ? base : derived
       const canRoll = !["Скорость", "Ход", "DR"].includes(key)
       const block = group.createEl("button", { type: "button", cls: "ga-stat" })
-      const label = statTitles[key] ?? key
-      block.title = canRoll ? "Проверка · " + label : "Показать зависимости · " + label
+      const label = term(statTitles[key] ?? key)
+      block.title = canRoll ? tr("Проверка · ") + label : tr("Показать зависимости · ") + label
       const caption = block.createSpan()
       if (primary) caption.createEl("b", { text: key })
       caption.createSpan({ text: label })
       block.createEl("strong", { text: range(this.low.stats[key], this.high.stats[key]) })
       if (primary) icon(block, "dices")
       block.onclick = () =>
-        canRoll ? this.plugin.dice(key, instantiate(this.sheet).stats[key]) : this.connections(key)
+        canRoll ? this.plugin.dice(statName(key), instantiate(this.sheet).stats[key]) : this.connections(key)
     }
     if (this.low.warnings.length) {
       const alerts = this.root.createEl("details", { cls: "ga-issues" })
-      alerts.createEl("summary", { text: "Невыполненные требования · " + this.low.warnings.length })
+      alerts.createEl("summary", { text: tr("Невыполненные требования · ") + this.low.warnings.length })
       for (const warning of this.low.warnings) alerts.createDiv({ text: warning })
     }
   }
@@ -212,7 +224,7 @@ class CharacterView {
   }
   private panel(caption: string, iconName: string, page: string) {
     const section = this.area.createDiv({ cls: "ga-section" })
-    groupTitle(section, caption, iconName, () => this.edit(page))
+    groupTitle(section, term(caption), iconName, () => this.edit(page))
     const list = section.createDiv({ cls: "ga-rows" })
     list.onscroll = () => {
       this.prefs.scroll[page] = list.scrollTop
@@ -221,8 +233,8 @@ class CharacterView {
   }
   private restore(list: HTMLElement, key: string) {
     if (!list.children.length) {
-      if (this.prefs.search) list.createDiv({ cls: "ga-empty", text: "Совпадений нет" })
-      else button(list, "Добавить", "plus", () => this.edit(key)).addClass("ga-add")
+      if (this.prefs.search) list.createDiv({ cls: "ga-empty", text: tr("Совпадений нет") })
+      else button(list, tr("Добавить"), "plus", () => this.edit(key)).addClass("ga-add")
     }
     list.scrollTop = this.prefs.scroll[key] ?? 0
   }
@@ -285,7 +297,7 @@ class CharacterView {
       const info = row.createEl("button", {
         type: "button",
         cls: "ga-row-title",
-        attr: { title: "Связи · " + name }
+        attr: { title: tr("Связи · ") + name }
       })
       info.createSpan({ text: name })
       const bonuses = this.effectText(name)
@@ -298,7 +310,7 @@ class CharacterView {
       const roll = button(row, range(lo, hi), "dices", () =>
         this.plugin.dice(name, +instantiate(this.sheet).rolls[index].value)
       )
-      roll.title = "Бросить 3d6 · " + name
+      roll.title = tr("Бросить 3d6 · ") + name
       roll.setAttribute("aria-label", roll.title)
       roll.addClass("ga-throw")
       roll.disabled = !active
@@ -317,7 +329,7 @@ class CharacterView {
       const name = traitName(item)
       const notes = this.sheet.effects
         .filter((e) => e.source === name)
-        .map((e) => e.target + " " + signed(e.amount * (e.perLevel ? traitLevel(item) : 1)))
+        .map((e) => statName(e.target) + " " + signed(e.amount * (e.perLevel ? traitLevel(item) : 1)))
       if (!showAll && !this.includes(item, ...notes)) return
       const active = !item.startsWith(inactive)
       const row = box.createDiv({ cls: "ga-sheet-row" })
@@ -339,11 +351,11 @@ class CharacterView {
           })
       )
       const info = row.createEl("button", { type: "button", cls: "ga-row-title" })
-      info.createSpan({ text: activeName(item) })
+      info.createSpan({ text: itemLabel(activeName(item)) })
       if (notes.length) info.createEl("small", { text: notes.join(" · ") })
       info.onclick = () => this.connections(name)
-      info.title = "Показать связи · " + name
-      if (notes.length) button(row, "Связи · " + name, "git-branch", () => this.connections(name), true)
+      info.title = tr("Показать связи · ") + name
+      if (notes.length) button(row, tr("Связи · ") + name, "git-branch", () => this.connections(name), true)
     })
     this.restore(list, title)
   }
@@ -363,34 +375,37 @@ class CharacterView {
   private dependencies() {
     const list = this.panel("Зависимости", "git-branch", "Модификаторы")
     const focus = this.prefs.focus
-    if (focus) button(list, focus, "x", () => this.connections("")).addClass("ga-reset")
+    if (focus) button(list, statName(focus), "x", () => this.connections("")).addClass("ga-reset")
     const rows = connections(this.sheet, this.low, this.high, focus).filter((r) =>
       this.includes(r.from, r.to, r.detail)
     )
     for (const { from, to, detail, disabled } of rows) {
       const row = list.createDiv({ cls: "ga-relation" })
       row.toggleClass("is-off", disabled)
-      row.createSpan({ text: from })
+      row.createSpan({ text: statName(from) })
       icon(row, "arrow-right")
-      const target = button(row, to, "", () => this.connections(to))
-      target.title = "Все связи · " + to
+      const target = button(row, statName(to), "", () => this.connections(to))
+      target.title = tr("Все связи · ") + statName(to)
       row.createEl("small", { text: detail })
     }
     if (!rows.length)
-      list.createDiv({ cls: "ga-empty", text: focus ? "Для этой записи связи не заданы" : "Совпадений нет" })
+      list.createDiv({
+        cls: "ga-empty",
+        text: focus ? tr("Для этой записи связи не заданы") : tr("Совпадений нет")
+      })
   }
   private profile() {
     const list = this.panel("Персонаж", "user-round", "Персонаж")
     for (const [key, value] of Object.entries(this.sheet.profile)) {
       if (!value) continue
       const row = list.createDiv({ cls: "ga-profile-field" })
-      row.createSpan({ text: key })
+      row.createSpan({ text: term(key) })
       row.createEl("strong", { text: value })
     }
-    const link = this.source.match(/\[Открыть в GMentor\]\((https:\/\/[^)\s]+)\)/)
+    const link = this.source.match(/\[(?:Открыть в GMentor|Open in GMentor)\]\((https:\/\/[^)\s]+)\)/)
     if (link)
       list.createEl("a", {
-        text: "Открыть в GMentor",
+        text: tr("Открыть в GMentor"),
         cls: "external-link",
         href: link[1],
         attr: { target: "_blank", rel: "noopener" }

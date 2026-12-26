@@ -1,3 +1,4 @@
+import { tr, term } from "./i18n.ts"
 import { colorPicker, tint } from "./colors"
 import type { App } from "obsidian"
 import { button, Dialog, confirmAction, type Choice } from "./ui"
@@ -16,25 +17,25 @@ export function folderControls(
 ) {
   const tree = s.organization?.[key] ?? { folders: [], slots: [] }
   const choices = (exclude = ""): Choice[] => [
-    ["", "Без папки"],
+    ["", tr("Без папки")],
     ...tree.folders.flatMap((f) => {
       const path = pathTo(tree, f.id, exclude)
       return path ? [[f.id, path.join(" / ")] as Choice] : []
     })
   ]
   function edit(parent = "", folder?: Folder) {
-    const d = new Dialog(app, folder ? "Изменить папку" : "Новая папка · " + key)
-    const name = d.input("Название", folder?.name)
-    const dest = d.pick("Расположение", choices(folder?.id), parent)
+    const d = new Dialog(app, folder ? tr("Изменить папку") : tr("Новая папка · ") + term(key))
+    const name = d.input(tr("Название"), folder?.name)
+    const dest = d.pick(tr("Расположение"), choices(folder?.id), parent)
     const color = colorPicker(d, folder?.color)
     if (folder)
-      button(d.form, "Удалить папку", "trash-2", () =>
-        confirmAction(app, "Содержимое «" + folder.name + "» переместится на уровень выше.", () => {
+      button(d.form, tr("Удалить папку"), "trash-2", () =>
+        confirmAction(app, tr("Содержимое «") + folder.name + tr("» переместится на уровень выше."), () => {
           commit((t) => removeFolder(t, folder.id))
           d.close()
         })
       )
-    d.submit(folder ? "Сохранить" : "Создать", () => {
+    d.submit(folder ? tr("Сохранить") : tr("Создать"), () => {
       const id = putFolder(structuredClone(tree), name.value, dest.value, folder?.id)
       commit((t) => {
         putFolder(t, name.value, dest.value, id)
@@ -42,17 +43,17 @@ export function folderControls(
       })
     })
   }
-  button(head, "Новая папка", "folder-plus", () => edit(), head.hasClass("ga-section-head"))
+  button(head, tr("Новая папка"), "folder-plus", () => edit(), head.hasClass("ga-section-head"))
   function move(row: HTMLElement, i: number) {
     if (!tree.folders.length) return
     const b = button(
       row,
-      "Переместить в папку",
+      tr("Переместить в папку"),
       "folder-input",
       () => {
-        const d = new Dialog(app, "Переместить · " + key)
-        const dest = d.pick("Папка", choices(), tree.slots[i] || "")
-        d.submit("Переместить", () =>
+        const d = new Dialog(app, tr("Переместить · ") + term(key))
+        const dest = d.pick(tr("Папка"), choices(), tree.slots[i] || "")
+        d.submit(tr("Переместить"), () =>
           commit((t) => {
             t.slots[i] = dest.value
           })
@@ -124,8 +125,8 @@ export function folderControls(
         total += size
         inner.hidden = !!closed
         title.createSpan({ text: String(size) })
-        button(title, "Вложенная папка", "folder-plus", () => edit(f.id), true)
-        button(title, "Название, цвет и расположение", "ellipsis", () => edit(f.parent, f), true)
+        button(title, tr("Вложенная папка"), "folder-plus", () => edit(f.id), true)
+        button(title, tr("Название, цвет и расположение"), "ellipsis", () => edit(f.parent, f), true)
       }
       for (const i of bins.get(id) ?? []) {
         const before = box.childElementCount

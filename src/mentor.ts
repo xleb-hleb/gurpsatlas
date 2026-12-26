@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts"
 import { fileUnder } from "./folders.ts"
 import { blank, instantiate, newBody, sheetBlock } from "./sheet.ts"
 import { traitName, training, type Requirement } from "./rules.ts"
@@ -10,7 +11,7 @@ export function mentorUrl(input: string) {
   try {
     link = new URL(input)
   } catch {
-    throw Error("Вставьте полную ссылку GMentor")
+    throw Error(tr("Вставьте полную ссылку GMentor"))
   }
   const short = link.pathname.match(/^\/(v?)([a-f0-9]{32})\/?$/i)
   const viewer = short?.[1] ? short[2] : link.searchParams.get("v")
@@ -22,7 +23,7 @@ export function mentorUrl(input: string) {
     !id ||
     !/^[a-f0-9]{32}$/i.test(id)
   )
-    throw Error("Вставьте ссылку на лист GMentor вида /v… или editor.phtml?v=…")
+    throw Error(tr("Вставьте ссылку на лист GMentor вида /v… или editor.phtml?v=…"))
   const key = viewer ? [...viewer].reverse().join("") : id
   return {
     data: "https://" + link.hostname + "/chars/" + key,
@@ -139,8 +140,8 @@ export function parseMentor(source: string) {
   const root = parsed.querySelector("character")
   const profile = root?.querySelector(":scope > profile")
   if (!root || !profile || !["st", "dx", "iq", "ht"].every((k) => field(root, k)))
-    throw Error("В ответе нет листа GURPS. Проверьте ссылку и доступ к просмотру.")
-  const name = clean(field(profile, "name")) || "Без имени"
+    throw Error(tr("В ответе нет листа GURPS. Проверьте ссылку и доступ к просмотру."))
+  const name = clean(field(profile, "name")) || tr("Без имени")
   const sheet = blank(name)
   const details: Record<string, string> = {
     player_name: "Игрок",
@@ -176,7 +177,7 @@ export function parseMentor(source: string) {
   function containers(obj: Element) {
     const parts: string[] = []
     for (let node = obj.parentElement; node; node = node.parentElement) {
-      if (node.localName.endsWith("_container")) parts.unshift(label(node) || "Группа")
+      if (node.localName.endsWith("_container")) parts.unshift(label(node) || tr("Группа"))
     }
     return parts
   }
@@ -275,7 +276,7 @@ export function parseMentor(source: string) {
       ((!points || technique) && !defaults.length) ||
       (diff.endsWith("/W") && points < 3)
     ) {
-      untrained.push(label(item) + " · " + clean(diff) + " · " + points + " очк.")
+      untrained.push(label(item) + " · " + clean(diff) + " · " + points + tr(" очк."))
       continue
     }
     const group = spell ? "Заклинания" : technique ? "Техники" : "Навыки"
@@ -304,6 +305,6 @@ export function sheetText(name: string, id: string, body: string, source = "", p
   lines.push("cssclasses: [ga-character-note]", "---", "")
   const content = ["# " + name, ""]
   if (portrait) content.push("![[" + portrait + "|200]]", "")
-  if (source) content.push("[Открыть в GMentor](" + source + ")", "")
+  if (source) content.push(tr("[Открыть в GMentor](") + source + ")", "")
   return [...lines, sheetBlock([...content, body].join("\n")), "", ""].join("\n")
 }

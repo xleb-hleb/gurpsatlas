@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts"
 import { Menu, Notice } from "obsidian"
 import type GurpsAtlas from "./main"
 import { clamp, position, type Actor, type Point, type Scene } from "./model"
@@ -44,11 +45,11 @@ export class Tactics {
     this.overlay.parentElement?.toggleClass("ga-measuring", this.tool !== "hand")
     if (this.masking) {
       this.guide.createSpan({
-        text: (this.tool === "hide" ? "Скрыть" : "Открыть") + " · точек " + this.points.length
+        text: (this.tool === "hide" ? tr("Скрыть") : tr("Открыть")) + tr(" · точек ") + this.points.length
       })
       button(
         this.guide,
-        "Убрать точку",
+        tr("Убрать точку"),
         "undo-2",
         () => {
           this.points.pop()
@@ -57,9 +58,9 @@ export class Tactics {
         },
         true
       )
-      button(this.guide, "Замкнуть", "check", () => this.finish()).disabled = this.points.length < 3
+      button(this.guide, tr("Замкнуть"), "check", () => this.finish()).disabled = this.points.length < 3
     } else if (this.tool !== "hand") {
-      this.guide.createSpan({ text: "Протяните от центра или жетона" })
+      this.guide.createSpan({ text: tr("Протяните от центра или жетона") })
       if (this.tool === "cone") {
         const angle = select(
           this.guide,
@@ -77,10 +78,10 @@ export class Tactics {
       this.guide.createSpan({
         text:
           this.measurement.kind === "ruler"
-            ? "Линейка"
+            ? tr("Линейка")
             : this.measurement.kind === "cone"
-              ? "Дуга обзора"
-              : "Радиус"
+              ? tr("Дуга обзора")
+              : tr("Радиус")
       })
     }
     const mark = this.measurement
@@ -90,12 +91,12 @@ export class Tactics {
       const radius = metres(mark.from, mark.to, km, aspect)
       const input = this.guide.createEl("input", {
         value: String(+radius.toFixed(2)),
-        attr: { "aria-label": "Точный радиус в метрах" }
+        attr: { "aria-label": tr("Точный радиус в метрах") }
       })
       input.type = "number"
       input.step = "any"
       input.min = "0"
-      this.guide.createSpan({ text: "м" })
+      this.guide.createSpan({ text: tr("м") })
       input.onchange = () => {
         if (!input.value || !input.checkValidity() || !Number.isFinite(+input.value)) return
         const angle = Math.atan2((mark.to.y - mark.from.y) / aspect, mark.to.x - mark.from.x)
@@ -113,7 +114,7 @@ export class Tactics {
     if (this.tool !== "hand" || this.measurement)
       button(
         this.guide,
-        "Очистить · Esc",
+        tr("Очистить · Esc"),
         "x",
         () => {
           this.measurement = undefined
@@ -130,7 +131,7 @@ export class Tactics {
     this.pick("hand")
   }
   private finish() {
-    if (this.points.length < 3) return void new Notice("Отметьте хотя бы три точки")
+    if (this.points.length < 3) return void new Notice(tr("Отметьте хотя бы три точки"))
     this.commitMask(this.tool === "reveal", this.points)
   }
   private audienceMenu(b: HTMLButtonElement) {
@@ -138,39 +139,41 @@ export class Tactics {
     const action = (title: string, icon: string, fn: () => void) =>
       menu.addItem((i) => i.setTitle(title).setIcon(icon).onClick(fn))
     if (audience(this.p).length)
-      action("Закрыть окно игроков", "monitor-off", () => {
+      action(tr("Закрыть окно игроков"), "monitor-off", () => {
         for (const leaf of audience(this.p)) leaf.detach()
         this.redraw()
       })
     else
       action(
-        "Окно игроков",
+        tr("Окно игроков"),
         "monitor",
         asyncAction(async () => {
           await showAudience(this.p)
           this.redraw()
           if (!this.scene?.sight?.mask?.length)
-            new Notice("Карта закрыта. Откройте область через меню «Игроки».")
+            new Notice(tr("Карта закрыта. Откройте область через меню «Игроки»."))
         })
       )
     menu.addSeparator()
-    action("Открыть область", "scan", () => this.pick("reveal"))
-    action("Скрыть область", "scan-line", () => this.pick("hide"))
-    action("Открыть всю карту", "eye", () => {
-      const d = new Dialog(this.p.app, "Открыть карту целиком?")
+    action(tr("Открыть область"), "scan", () => this.pick("reveal"))
+    action(tr("Скрыть область"), "scan-line", () => this.pick("hide"))
+    action(tr("Открыть всю карту"), "eye", () => {
+      const d = new Dialog(this.p.app, tr("Открыть карту целиком?"))
       d.help(
-        "Игроки увидят все комнаты и все жетоны, кроме отмеченных как скрытые. Метки видны только с разрешения мастера."
+        tr(
+          "Игроки увидят все комнаты и все жетоны, кроме отмеченных как скрытые. Метки видны только с разрешения мастера."
+        )
       )
-      d.submit("Открыть", () => this.commitMask(true, whole))
+      d.submit(tr("Открыть"), () => this.commitMask(true, whole))
     })
-    action("Закрыть всю карту", "eye-off", () => this.commitMask(false, whole))
+    action(tr("Закрыть всю карту"), "eye-off", () => this.commitMask(false, whole))
     if (this.scene?.sight?.mask?.length)
-      action("Отменить последнее изменение", "undo-2", () => {
+      action(tr("Отменить последнее изменение"), "undo-2", () => {
         this.scene?.sight?.mask?.pop()
         this.p.save()
         this.pick("hand")
       })
-    action(this.showMask ? "Убрать маску у мастера" : "Показать маску у мастера", "contrast", () => {
+    action(this.showMask ? tr("Убрать маску у мастера") : tr("Показать маску у мастера"), "contrast", () => {
       this.showMask = !this.showMask
       this.redraw()
     })
@@ -191,21 +194,21 @@ export class Tactics {
     this.points = []
     this.drag = undefined
     this.buttons.clear()
-    const players = button(bar, "Игроки", "monitor", () => this.audienceMenu(players))
+    const players = button(bar, tr("Игроки"), "monitor", () => this.audienceMenu(players))
     this.overlay = stage.createEl("canvas", { cls: "ga-overlay" })
     const bar2 = stage.createDiv({ cls: "ga-instruments" })
     const tool = (id: Tool, name: string, icon: string) => {
       const b = button(bar2, name, icon, () => this.pick(this.tool === id ? "hand" : id), true)
       this.buttons.set(id, b)
     }
-    tool("hand", "Выбор и перетаскивание", "hand")
-    tool("ruler", "Линейка", "ruler")
-    tool("radius", "Радиус", "circle-dashed")
-    tool("cone", "Дуга обзора", "scan-eye")
+    tool("hand", tr("Выбор и перетаскивание"), "hand")
+    tool("ruler", tr("Линейка"), "ruler")
+    tool("radius", tr("Радиус"), "circle-dashed")
+    tool("cone", tr("Дуга обзора"), "scan-eye")
     const sight = (map.sight ??= {})
     const hex = button(
       bar2,
-      "Метровые гексы",
+      tr("Метровые гексы"),
       "hexagon",
       () => {
         sight.grid = !(sight.grid ?? battle)
@@ -218,7 +221,7 @@ export class Tactics {
     hex.setAttribute("aria-pressed", String(sight.grid ?? battle))
     const magnet = button(
       bar2,
-      "Привязка к гексам 1 м",
+      tr("Привязка к гексам 1 м"),
       "magnet",
       () => {
         sight.snap = !sight.snap
@@ -428,11 +431,11 @@ export class Tactics {
         }
         if (group.some((v) => v.legs.some((l) => l.end > minute))) {
           this.redraw()
-          const d = new Dialog(this.p.app, "Изменить позицию сейчас?")
+          const d = new Dialog(this.p.app, tr("Изменить позицию сейчас?"))
           d.help(
-            "Будущие участки маршрутов выделенных жетонов будут отменены. Уже пройденный путь сохранится."
+            tr("Будущие участки маршрутов выделенных жетонов будут отменены. Уже пройденный путь сохранится.")
           )
-          d.submit("Переставить", apply)
+          d.submit(tr("Переставить"), apply)
         } else apply()
       }
       el.onlostpointercapture = () => {

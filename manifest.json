@@ -1,9 +1,9 @@
 {
   "id": "gurps-atlas",
   "name": "GURPS Atlas",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "minAppVersion": "1.8.0",
-  "description": "Run GURPS campaigns with character sheets, interactive maps, turn tracking, dice rolls and a shared campaign timeline. The interface is in Russian.",
+  "description": "Run GURPS campaigns with character sheets, interactive maps, turn tracking, dice rolls, faction history and a shared timeline.",
   "author": "xleb-hleb",
   "authorUrl": "https://github.com/xleb-hleb",
   "isDesktopOnly": true

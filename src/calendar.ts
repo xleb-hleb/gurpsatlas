@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts"
 import { calendarDate } from "./model.ts"
 
 export function isoMinute(epoch: string, minute: number) {
@@ -9,7 +10,7 @@ export function isoMinute(epoch: string, minute: number) {
 
 export function asMinute(epoch: string, value: string) {
   const m = /^(\d{4}-\d{2}-\d{2})(?:[T ]([01]\d|2[0-3]):([0-5]\d)(?::00)?)?$/.exec(value)
-  if (!m) throw Error("Проверьте дату и время")
+  if (!m) throw Error(tr("Проверьте дату и время"))
   return (
     (Date.parse(calendarDate(m[1], 0)) - Date.parse(epoch)) / 60000 +
     Number(m[2] || 0) * 60 +
@@ -20,7 +21,7 @@ export function asMinute(epoch: string, value: string) {
 export function interval(epoch: string, start: string, end: string) {
   const a = asMinute(epoch, start),
     b = end ? asMinute(epoch, end) : a
-  if (b < a) throw Error("Окончание раньше начала")
+  if (b < a) throw Error(tr("Окончание раньше начала"))
   return { start: a, end: b }
 }
 

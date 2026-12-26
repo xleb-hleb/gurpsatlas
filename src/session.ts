@@ -1,3 +1,4 @@
+import { tr, term } from "./i18n.ts"
 import { isoMinute } from "./calendar.ts"
 
 export type SessionRow = {
@@ -32,7 +33,8 @@ export function excerpt(body: string) {
       fence = code[1]
       continue
     }
-    if (/^#+\s+(вопросы|открытые вопросы|этапы|что выяснить)\s*$/i.test(line)) break
+    if (/^#+\s+(вопросы|открытые вопросы|этапы|что выяснить|open questions|questions|steps)\s*$/i.test(line))
+      break
     if (!line || /^#|^[-*+]\s+|^\[.*\]\(obsidian:\/\//.test(line)) {
       if (paragraph.length) break
       continue
@@ -57,7 +59,7 @@ export function questions(text: string) {
       continue
     }
     if (/^#+ /.test(line)) {
-      block = /^#+\s+(открытые вопросы|вопросы|что выяснить)\s*$/i.test(line)
+      block = /^#+\s+(открытые вопросы|вопросы|что выяснить|open questions|questions|steps)\s*$/i.test(line)
       continue
     }
     if (/^\s*[-*+]\s+\[[^ ]\]/.test(line)) continue
@@ -70,7 +72,7 @@ export function questions(text: string) {
 
 export function report(epoch: string, from: number, to: number, records: SessionRow[], extra: string) {
   const date = (n: number) => isoMinute(epoch, n).replace("T", " ")
-  const lines = ["_Игровое время · " + date(from) + " — " + date(to) + "_"]
+  const lines = [tr("_Игровое время · ") + date(from) + " — " + date(to) + "_"]
   const rows = records.filter((r) => inWindow(r, from, to)).sort((a, b) => a.start - b.start)
   const journal: string[] = [],
     quests: string[] = [],
@@ -87,7 +89,7 @@ export function report(epoch: string, from: number, to: number, records: Session
       .filter(Boolean)
       .map((s) => "\n  " + s.replace(/\n/g, "\n  "))
       .join("")
-    if (r.kind === "Задание") quests.push(line + " · " + r.status + detail)
+    if (r.kind === "Задание") quests.push(line + " · " + term(r.status) + detail)
     else if (r.kind === "Вопрос") {
       if (r.status !== "Готово") open.add(source)
     } else if (r.status === "В планах") planned.push(line + detail)
@@ -98,14 +100,14 @@ export function report(epoch: string, from: number, to: number, records: Session
   }
   for (const v of extra.split(/\r?\n/)) if (v.trim()) open.add(v.trim())
   function section(title: string, items: string[]) {
-    lines.push("", "## " + title, "", ...(items.length ? items : ["_Нет записей_"]))
+    lines.push("", "## " + title, "", ...(items.length ? items : [tr("_Нет записей_")]))
   }
-  section("Хроника", journal)
-  section("Задания", quests)
+  section(tr("Хроника"), journal)
+  section(tr("Задания"), quests)
   section(
-    "Открытые вопросы",
+    tr("Открытые вопросы"),
     [...open].map((v) => "- [ ] " + v)
   )
-  if (planned.length) section("Планы без отметки о выполнении", planned)
+  if (planned.length) section(tr("Планы без отметки о выполнении"), planned)
   return lines.join("\n") + "\n"
 }

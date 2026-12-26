@@ -1,10 +1,13 @@
 import test from "node:test"
+import { setLanguage } from "../src/i18n.ts"
 import assert from "node:assert/strict"
 import { position, plan, stopAt, darkness, clock, arrival, travelTime, check, roll } from "../src/model.ts"
 import { skillLevel, mentorUrl } from "../src/mentor.ts"
 
 const token = (x, y) => ({ origin: { x, y }, legs: [] })
 const near = (x, y) => assert.ok(Math.abs(x - y) < 1e-8, x + " != " + y)
+
+setLanguage("ru")
 
 test("Independent groups meet at the same minute and rewind without drift", () => {
   const west = token(0, 0.5),

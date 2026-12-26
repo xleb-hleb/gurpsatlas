@@ -1,3 +1,6 @@
+import type { QuickAction } from "./quick.ts"
+import type { Faction, Relation } from "./relations.ts"
+import { tr, term, locale, type Language } from "./i18n.ts"
 import { record } from "./validation.ts"
 import type { Table, Pack, Wave } from "./encounters.ts"
 import type { Battle, Stance, Turn } from "./combat.ts"
@@ -16,6 +19,7 @@ export type Actor = {
   origin: Point
   legs: Leg[]
   instance?: Instance
+  quick?: (QuickAction | null)[]
   stance?: Stance
   size?: number
   secret?: boolean
@@ -47,6 +51,9 @@ export type Scene = {
 }
 export type BoardCard = { id: string; title: string; text: string; file: string; map: string; at?: number }
 export type Campaign = {
+  language?: Language
+  factions?: Faction[]
+  relations?: Relation[]
   version: 1
   maps: Scene[]
   current: string
@@ -93,16 +100,16 @@ export function localDate() {
 export function calendarDate(epoch: string, days: number) {
   const date = new Date(epoch + "T00:00:00Z")
   if (!Number.isFinite(date.getTime()) || date.toISOString().split("T")[0] !== epoch)
-    throw Error("Проверьте дату")
+    throw Error(tr("Проверьте дату"))
   date.setUTCDate(date.getUTCDate() + days)
-  if (!Number.isFinite(date.getTime())) throw Error("Дата выходит за пределы календаря")
+  if (!Number.isFinite(date.getTime())) throw Error(tr("Дата выходит за пределы календаря"))
   return date.toISOString().split("T")[0]
 }
 
 export function stamp(data: Campaign, minute = data.minute, seconds = true) {
   if (minute > 9e10) return clock(minute, seconds)
   const date = calendarDate(data.epoch ?? localDate(), Math.floor(minute / 1440))
-  const display = date.replace(/^(\d+)-(\d\d)-(\d\d)$/, "$3.$2.$1")
+  const display = locale() === "en" ? date : date.replace(/^(\d+)-(\d\d)-(\d\d)$/, "$3.$2.$1")
   return display + " · " + clock(minute, seconds).split(" · ")[1]
 }
 
@@ -147,7 +154,7 @@ export function plan(actors: Actor[], destination: Point, minute: number, widthK
   return {
     km,
     apply(speed: number) {
-      if (!(km > 0 && speed > 0 && Number.isFinite(speed))) throw Error("Проверьте скорость и расстояние")
+      if (!(km > 0 && speed > 0 && Number.isFinite(speed))) throw Error(tr("Проверьте скорость и расстояние"))
       const end = minute + (60 * km) / speed
       const group = crypto.randomUUID()
       actors.forEach((actor, i) => {
@@ -165,7 +172,9 @@ export function clock(minute: number, seconds = false) {
   const value = Math.floor(ticks / 60)
   const digits = (n: number) => String(n).padStart(2, "0")
   const time = digits(Math.floor(value / 60) % 24) + ":" + digits(value % 60)
-  return "День " + (1 + Math.floor(value / 1440)) + " · " + time + (seconds ? ":" + digits(ticks % 60) : "")
+  return (
+    tr("День ") + (1 + Math.floor(value / 1440)) + " · " + time + (seconds ? ":" + digits(ticks % 60) : "")
+  )
 }
 
 export function arrival(minute: number) {
@@ -175,10 +184,10 @@ export function arrival(minute: number) {
 export function travelTime(minutes: number) {
   const seconds = Math.max(1, Math.ceil(minutes * 60 - 1e-6))
   const units = [
-    [Math.floor(seconds / 86400), "дн."],
-    [Math.floor(seconds / 3600) % 24, "ч"],
-    [Math.floor(seconds / 60) % 60, "мин"],
-    [seconds % 60, "с"]
+    [Math.floor(seconds / 86400), tr("дн.")],
+    [Math.floor(seconds / 3600) % 24, tr("ч")],
+    [Math.floor(seconds / 60) % 60, tr("мин")],
+    [seconds % 60, tr("с")]
   ]
   return units
     .filter(([n]) => n)
@@ -199,12 +208,12 @@ export function check(total: number, target: number) {
 
 export function roll(count: number, modifier: number, target?: number) {
   if (!Number.isInteger(count) || count < 1 || count > 100 || !Number.isSafeInteger(modifier))
-    throw Error("Введите от 1 до 100 кубиков и целую поправку")
+    throw Error(tr("Введите от 1 до 100 кубиков и целую поправку"))
   const dice = Array.from({ length: count }, () => 1 + Math.floor(6 * Math.random()))
   const sum = dice.reduce((a, b) => a + b, 0)
   const sign = modifier ? (modifier > 0 ? "+" : "") + modifier : ""
   const faces = "[" + dice.join(" · ") + "]"
   if (target === undefined) return `${count}d6${sign}  ${faces} = ${sum + modifier}`
   const level = target + modifier
-  return `${faces} = ${sum} против ${level} · ${check(sum, level)}`
+  return `${faces} = ${sum} ${tr("против")} ${level} · ${term(check(sum, level))}`
 }

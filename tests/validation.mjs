@@ -1,9 +1,12 @@
 import test from "node:test"
+import { setLanguage } from "../src/i18n.ts"
 import assert from "node:assert/strict"
 import { gcs, parseCatalog } from "../src/catalog.ts"
 import { blank, newBody, readSheet } from "../src/sheet.ts"
 import { fileUnder, layout, pathTo } from "../src/folders.ts"
 import { isCampaign } from "../src/model.ts"
+
+setLanguage("ru")
 
 test("Only load supported campaigns with map and clock data", () => {
   const campaign = { version: 1, minute: 480, current: "", maps: [] }

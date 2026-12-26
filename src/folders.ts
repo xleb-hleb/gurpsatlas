@@ -1,3 +1,4 @@
+import { tr } from "./i18n.ts"
 import type { Sheet, Group } from "./sheet.ts"
 
 export type Section = Group | "Черты" | "Снаряжение" | "Модификаторы"
@@ -53,9 +54,9 @@ export function pathTo(tree: Layout, id: string, exclude = ""): string[] | undef
 }
 export function putFolder(tree: Layout, name: string, parent = "", id = crypto.randomUUID() as string) {
   name = name.trim()
-  if (!name || !pathTo(tree, parent, id)) throw Error("Проверьте имя и расположение папки")
+  if (!name || !pathTo(tree, parent, id)) throw Error(tr("Проверьте имя и расположение папки"))
   if (tree.folders.some((f) => f.id !== id && f.name === name && f.parent === parent))
-    throw Error("Такая папка уже есть")
+    throw Error(tr("Такая папка уже есть"))
   const prev = tree.folders.find((f) => f.id === id)
   if (prev) Object.assign(prev, { name, parent })
   else tree.folders.push({ id, name, parent })

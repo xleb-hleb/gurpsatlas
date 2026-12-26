@@ -1,4 +1,5 @@
 import test from "node:test"
+import { setLanguage } from "../src/i18n.ts"
 import assert from "node:assert/strict"
 import {
   buildWaves,
@@ -16,6 +17,8 @@ import { placeLink, parsePlace } from "../src/places.ts"
 
 const make = (id, rows) => ({ id, name: id, rows })
 const row = (min, max, text, terrain = "", next = "") => ({ ...newRow(min, max), text, terrain, next })
+setLanguage("ru")
+
 test("Terrain-specific outcomes take priority, ranges include both ends, gaps are allowed", () => {
   const table = make("road", [row(3, 14, "default"), row(10, 18, "forest", "Лес")])
   validateTable(table, [table])
