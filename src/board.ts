@@ -1,3 +1,4 @@
+import { uid } from "./uid.ts"
 import { quickBar } from "./quick-ui"
 import { relationsDialog } from "./relations-ui"
 import { tr, statName, itemLabel } from "./i18n.ts"
@@ -156,7 +157,7 @@ export class Board extends ItemView {
       else
         (data.cards ??= []).unshift({
           ...values,
-          id: crypto.randomUUID()
+          id: uid()
         })
       this.plugin.save()
     })

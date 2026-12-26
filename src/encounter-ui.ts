@@ -1,3 +1,4 @@
+import { uid } from "./uid.ts"
 import { locale, tr } from "./i18n.ts"
 import { Notice } from "obsidian"
 import type GurpsAtlas from "./main"
@@ -52,9 +53,7 @@ function picker(
 }
 
 function editTable(p: GurpsAtlas, done: (id: string) => void, source?: Table) {
-  const table: Table = source
-    ? structuredClone(source)
-    : { id: crypto.randomUUID(), name: "", rows: [newRow()] }
+  const table: Table = source ? structuredClone(source) : { id: uid(), name: "", rows: [newRow()] }
   const d = new Dialog(p.app, source ? tr("Изменить таблицу") : tr("Новая таблица встреч"))
   d.modalEl.addClass("ga-table-modal")
   const name = d.input(tr("Название"), table.name, tr("Например, Ночной тракт"))
@@ -156,9 +155,7 @@ function editTable(p: GurpsAtlas, done: (id: string) => void, source?: Table) {
 }
 
 export function savePack(p: GurpsAtlas, map: Scene, group: Actor[], aspect: number) {
-  guard(() =>
-    packEditor(p, { id: crypto.randomUUID(), name: "", members: capture(map, group, p.data.minute, aspect) })
-  )
+  guard(() => packEditor(p, { id: uid(), name: "", members: capture(map, group, p.data.minute, aspect) }))
 }
 function packEditor(p: GurpsAtlas, pack: Pack, done?: () => void) {
   const d = new Dialog(p.app, done ? tr("Изменить столкновение") : tr("Сохранить расстановку"))
@@ -287,7 +284,7 @@ function journal(p: GurpsAtlas, steps: Step[], terrain: string) {
     )
     .join("\n")
   ;(p.data.cards ??= []).unshift({
-    id: crypto.randomUUID(),
+    id: uid(),
     at: p.data.minute,
     map: p.data.current,
     file: links.at(-1) ?? "",
@@ -334,7 +331,7 @@ export function encounters(p: GurpsAtlas, tools: Tools = {}, start: "tables" | "
       inner.createDiv({
         cls: "ga-hint",
         text: tr(
-          "Выделите жетоны в атласе и нажмите правой кнопкой на свободном месте карты → «Сохранить столкновение»."
+          "Выделите жетоны, откройте меню на свободном месте карты и выберите «Сохранить столкновение»."
         )
       })
     for (const pack of p.data.packs ?? []) {

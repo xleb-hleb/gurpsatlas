@@ -25,8 +25,17 @@ export function placeDialog(p: GurpsAtlas, spot: Place, caption: string) {
   d.submit(tr("Готово"), async () => {
     const value = link()
     if (!note.value) {
-      await navigator.clipboard.writeText(value)
-      new Notice(tr("Ссылка скопирована"))
+      try {
+        await navigator.clipboard.writeText(value)
+        new Notice(tr("Ссылка скопирована"))
+      } catch {
+        const copy = new Dialog(p.app, tr("Скопируйте ссылку вручную"))
+        const text = copy.form.createEl("textarea")
+        text.value = value
+        text.readOnly = true
+        copy.submit(tr("Закрыть"), () => {})
+        text.select()
+      }
       return
     }
     const file = p.app.vault.getFileByPath(note.value)

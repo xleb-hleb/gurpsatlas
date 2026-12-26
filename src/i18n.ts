@@ -9,6 +9,17 @@ export function locale() {
 }
 
 const english = {
+  "Выбор группы": "Select group",
+  "Касайтесь жетонов, чтобы добавить или убрать их из группы":
+    "Tap tokens to add or remove them from the group",
+  "Удерживайте карту или жетон для меню · Сведите пальцы для масштаба":
+    "Hold map or token for menu · Pinch to zoom",
+  "Удерживайте точку назначения для перемещения": "Hold a destination to plan travel",
+  "Вкладка игроков": "Player tab",
+  "Закрыть вкладку игроков": "Close player tab",
+  "Скопируйте ссылку вручную": "Copy the link manually",
+  "Свернуть панель боя": "Collapse combat panel",
+  "Развернуть панель боя": "Expand combat panel",
   Персонаж: "Character",
   Враг: "Enemy",
   " м": " m",
@@ -502,8 +513,8 @@ const english = {
   Столкновения: "Saved encounters",
   "Сохранить выделение": "Save selection",
   "Ожидают подкрепления · ": "Reinforcements pending · ",
-  "Выделите жетоны в атласе и нажмите правой кнопкой на свободном месте карты → «Сохранить столкновение».":
-    "Select tokens in the atlas, right-click empty space and choose “Save encounter”.",
+  "Выделите жетоны, откройте меню на свободном месте карты и выберите «Сохранить столкновение».":
+    "Select tokens, open the menu on empty map space and choose “Save encounter”.",
   Разместить: "Deploy",
   Удалить: "Delete",
   "Сначала уберите столкновение из таблиц встреч.": "Remove this encounter from tables first.",

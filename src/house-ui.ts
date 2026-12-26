@@ -1,3 +1,4 @@
+import { uid } from "./uid.ts"
 import { tr } from "./i18n.ts"
 import { Notice } from "obsidian"
 import type GurpsAtlas from "./main"
@@ -26,7 +27,7 @@ export function imageField(p: GurpsAtlas, d: Dialog, label: string, original = "
     if (!vault.getAbstractFileByPath(p.folder("Карты"))) await vault.createFolder(p.folder("Карты"))
     let path = p.folder("Карты") + "/" + file.name
     if (vault.getAbstractFileByPath(path))
-      path = p.folder("Карты") + "/" + crypto.randomUUID().slice(0, 8) + "-" + file.name
+      path = p.folder("Карты") + "/" + uid().slice(0, 8) + "-" + file.name
     await vault.createBinary(path, await file.arrayBuffer())
     return path
   }
@@ -75,7 +76,7 @@ export function editHouse(p: GurpsAtlas, map: Scene, point: Point, existing?: Ho
     button(d.form, tr("Убрать здание"), "trash-2", () => {
       confirmAction(p.app, tr("Убрать здание? Планы его этажей останутся отдельными картами."), () => {
         map.houses = map.houses?.filter((h) => h !== existing)
-        for (const m of floors) m.building = crypto.randomUUID()
+        for (const m of floors) m.building = uid()
         d.close()
         p.refresh()
       })
@@ -88,7 +89,7 @@ export function editHouse(p: GurpsAtlas, map: Scene, point: Point, existing?: Ho
     const linked = source?.selected()
     const image = linked ? "" : await interior?.()
     const house: House = existing ?? {
-      id: crypto.randomUUID(),
+      id: uid(),
       point,
       name: "",
       outside: "",
@@ -101,7 +102,7 @@ export function editHouse(p: GurpsAtlas, map: Scene, point: Point, existing?: Ho
       linked.building = house.id
       house.entry = linked.id
     } else if (image) {
-      const id = crypto.randomUUID()
+      const id = uid()
       p.data.maps.push({
         id,
         name: floorName?.value.trim() || tr("Этаж 1"),

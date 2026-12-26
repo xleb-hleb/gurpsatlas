@@ -1,3 +1,4 @@
+import { uid } from "./uid.ts"
 import { tr } from "./i18n.ts"
 import type { Sheet, Group } from "./sheet.ts"
 
@@ -52,7 +53,7 @@ export function pathTo(tree: Layout, id: string, exclude = ""): string[] | undef
   }
   return parts
 }
-export function putFolder(tree: Layout, name: string, parent = "", id = crypto.randomUUID() as string) {
+export function putFolder(tree: Layout, name: string, parent = "", id = uid()) {
   name = name.trim()
   if (!name || !pathTo(tree, parent, id)) throw Error(tr("Проверьте имя и расположение папки"))
   if (tree.folders.some((f) => f.id !== id && f.name === name && f.parent === parent))

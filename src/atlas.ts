@@ -1,3 +1,5 @@
+import { uid } from "./uid.ts"
+import { touchMap, touchSlop } from "./touch"
 import { configureActions, quickBar } from "./quick-ui"
 import { locale, tr, term } from "./i18n.ts"
 import { nextStops, type Stop } from "./stops"
@@ -13,7 +15,7 @@ import { tokenDiameter, snap } from "./geometry"
 import { Tactics } from "./tactics"
 import { adjustments, labels, order, sum, turnOf } from "./combat"
 import { groupDialog, modifierDialog, roundBar, stances, strikeDialog, undo } from "./battle-ui"
-import { ItemView, Menu, Notice, setIcon, type WorkspaceLeaf } from "obsidian"
+import { ItemView, Platform, Menu, Notice, setIcon, type WorkspaceLeaf } from "obsidian"
 import type GurpsAtlas from "./main"
 import {
   arrival,
@@ -42,7 +44,6 @@ const kinds: Choice[] = [
   ["enemy", "Враг"]
 ]
 const icons = { player: "user", npc: "contact", enemy: "skull" }
-const uid = () => crypto.randomUUID()
 
 const distance = (km: number) => (km < 1 ? +(km * 1000).toFixed(2) + tr(" м") : +km.toFixed(2) + tr(" км"))
 
@@ -79,6 +80,15 @@ export class Atlas extends ItemView {
   private panelKey = ""
   private tactics: Tactics
   private battle = false
+  private multiTouch = false
+  private compactFight = false
+  private clearTouch?: () => void
+  private get touch() {
+    return (
+      Platform.isMobile ||
+      !!this.contentEl.ownerDocument.defaultView?.matchMedia("(any-pointer: coarse)").matches
+    )
+  }
   private undoMove?: HTMLButtonElement
   private placing?: Pack
   private placingHouse?: House | "new"
@@ -111,6 +121,7 @@ export class Atlas extends ItemView {
     this.render()
   }
   async onClose() {
+    this.clearTouch?.()
     this.observer?.disconnect()
   }
 
@@ -274,6 +285,7 @@ export class Atlas extends ItemView {
     this.render()
   }
   render() {
+    this.clearTouch?.()
     this.observer?.disconnect()
     this.opening = ""
     this.aspect = 0
@@ -285,6 +297,7 @@ export class Atlas extends ItemView {
     const root = this.contentEl
     root.empty()
     root.addClass("ga-root")
+    root.toggleClass("ga-touch", this.touch)
     const map = this.map
     for (const id of this.selected) if (!map?.actors.some((a) => a.id === id)) this.selected.delete(id)
     root.toggleClass("ga-battle", !!map && this.battle)
@@ -308,6 +321,34 @@ export class Atlas extends ItemView {
       toggle.setAttribute("aria-pressed", String(this.battle))
     }
     if (map) {
+      if (this.touch) {
+        const multi = button(
+          bar,
+          tr("Выбор группы"),
+          "group",
+          () => {
+            this.multiTouch = !this.multiTouch
+            multi.setAttribute("aria-pressed", String(this.multiTouch))
+            if (this.multiTouch) new Notice(tr("Касайтесь жетонов, чтобы добавить или убрать их из группы"))
+          },
+          true
+        )
+        multi.setAttribute("aria-pressed", String(this.multiTouch))
+        multi.addClass("ga-multiselect")
+        if (this.battle) {
+          const togglePanel = button(
+            bar,
+            this.compactFight ? tr("Развернуть панель боя") : tr("Свернуть панель боя"),
+            this.compactFight ? "panel-bottom-open" : "panel-bottom-close",
+            () => {
+              this.compactFight = !this.compactFight
+              this.render()
+            },
+            true
+          )
+          togglePanel.setAttribute("aria-expanded", String(!this.compactFight))
+        }
+      }
       const goBack = button(bar, tr("Назад"), "arrow-left", () => this.visit(this.back.pop()!, false), true)
       goBack.disabled = !this.back.length
       const maps = select(
@@ -381,8 +422,10 @@ export class Atlas extends ItemView {
     const body = root.createDiv({ cls: "ga-map-body" })
     const stage = (this.stage = body.createDiv({ cls: "ga-stage" }))
     if (this.battle) {
-      this.panel = body.createDiv({ cls: "ga-battle-panel" })
-      this.battlePanel(map)
+      if (!this.touch || !this.compactFight) {
+        this.panel = body.createDiv({ cls: "ga-battle-panel" })
+        this.battlePanel(map)
+      }
       button(bar, tr("Поправки · ") + sum(adjustments(map)), "sliders-horizontal", () =>
         modifierDialog(this.plugin, map)
       )
@@ -394,6 +437,17 @@ export class Atlas extends ItemView {
     button(bar, tr("Встречи"), "swords", () => this.openEncounters(map))
     if (map.waves?.length)
       button(bar, tr("Подкрепление · ") + map.waves.length, "users", () => reserves(this.plugin, map))
+    this.clearTouch = touchMap(
+      stage,
+      () => this.aspect > 0 && this.tactics.tool === "hand" && !this.placing && !this.placingHouse,
+      () => this.tactics.cancelDrag(),
+      (factor, from, to) => {
+        if (stage !== this.stage || performance.now() < this.zoomLock) return
+        const rect = stage.getBoundingClientRect()
+        const anchor = this.point(from.x - rect.left, from.y - rect.top)
+        this.zoom(factor, to.x - rect.left, to.y - rect.top, anchor)
+      }
+    )
     stage.addEventListener("keydown", (ev) => {
       if (ev.key === "Escape") this.stopPlacement()
     })
@@ -514,7 +568,7 @@ export class Atlas extends ItemView {
       const effects = labels(a)
       if (effects) row.createEl("small", { text: effects })
       row.onclick = (e) => {
-        if (e.ctrlKey || e.shiftKey || e.metaKey) {
+        if (this.multiTouch || e.ctrlKey || e.shiftKey || e.metaKey) {
           if (this.selected.has(a.id)) this.selected.delete(a.id)
           else this.selected.add(a.id)
           this.panelKey = ""
@@ -600,9 +654,13 @@ export class Atlas extends ItemView {
   private point(x: number, y: number) {
     return { x: (x - this.left) / this.width, y: ((y - this.top) * this.aspect) / this.width }
   }
-  private zoom(factor: number, x = this.stage.clientWidth / 2, y = this.stage.clientHeight / 2) {
+  private zoom(
+    factor: number,
+    x = this.stage.clientWidth / 2,
+    y = this.stage.clientHeight / 2,
+    anchor = this.point(x, y)
+  ) {
     if (!this.aspect) return
-    const anchor = this.point(x, y)
     const zoom = clamp(
       (this.width / this.fit) * factor,
       0.3,
@@ -662,7 +720,7 @@ export class Atlas extends ItemView {
         const b = coords(move),
           dx = b.x - a.x,
           dy = b.y - a.y
-        if (Math.hypot(dx, dy) < 3 && !moved) return
+        if (Math.hypot(dx, dy) < (e.pointerType === "touch" ? touchSlop : 3) && !moved) return
         moved = true
         if (box) {
           Object.assign(box.style, {
@@ -1138,7 +1196,7 @@ export class Atlas extends ItemView {
           text: " · " + state.hp + "/" + state.stats.HP + " HP"
         })
       marker.onclick = (e) => {
-        const multi = e.ctrlKey || e.metaKey || e.shiftKey
+        const multi = this.multiTouch || e.ctrlKey || e.metaKey || e.shiftKey
         if (!multi) this.selected.clear()
         if (multi && this.selected.has(actor.id)) this.selected.delete(actor.id)
         else this.selected.add(actor.id)
@@ -1279,6 +1337,14 @@ export class Atlas extends ItemView {
         line.style.transform = "rotate(" + Math.atan2(dy, dx) + "rad)"
         line.toggleClass("ga-past", leg.end <= this.data.minute)
       }
+    }
+    if (this.contentEl.hasClass("ga-touch")) {
+      this.status.setText(
+        info.length
+          ? info.join(" · ") + (this.battle ? "" : " · " + tr("Удерживайте точку назначения для перемещения"))
+          : tr("Удерживайте карту или жетон для меню · Сведите пальцы для масштаба")
+      )
+      return
     }
     this.status.setText(
       this.battle

@@ -1,3 +1,4 @@
+import { uid } from "./uid.ts"
 import { tr, term } from "./i18n.ts"
 import { colorPicker, tint } from "./colors"
 import type { App } from "obsidian"
@@ -68,7 +69,7 @@ export function folderControls(
       if (e.dataTransfer) e.dataTransfer.setData("text/x-gurps-row", nonce + ":" + i)
     }
   }
-  const nonce = crypto.randomUUID()
+  const nonce = uid()
   const target = (el: HTMLElement, id: string) => {
     el.ondragover = (e) => {
       if (e.dataTransfer?.types.includes("text/x-gurps-row")) {

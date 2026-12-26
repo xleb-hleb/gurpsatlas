@@ -1,3 +1,4 @@
+import { uid } from "./uid.ts"
 import type { QuickAction } from "./quick.ts"
 import type { Faction, Relation } from "./relations.ts"
 import { tr, term, locale, type Language } from "./i18n.ts"
@@ -156,7 +157,7 @@ export function plan(actors: Actor[], destination: Point, minute: number, widthK
     apply(speed: number) {
       if (!(km > 0 && speed > 0 && Number.isFinite(speed))) throw Error(tr("Проверьте скорость и расстояние"))
       const end = minute + (60 * km) / speed
-      const group = crypto.randomUUID()
+      const group = uid()
       actors.forEach((actor, i) => {
         stopAt(actor, minute)
         const from = starts[i]

@@ -1,3 +1,4 @@
+import { uid } from "./uid.ts"
 import { tr, term, locale } from "./i18n.ts"
 import { sceneLabel } from "./buildings"
 import { report, inWindow, type SessionRow } from "./session"
@@ -80,7 +81,7 @@ export function planDialog(p: GurpsAtlas, kind: string, existing?: Row, track = 
   const type = d.pick(tr("Вид"), options(kinds), kind)
   const status = d.pick(tr("Состояние"), options(states), existing?.status ?? states[0])
   const lane = d.input(tr("Сюжетная линия"), existing?.track || track || tr("Основная линия"))
-  const list = d.form.createEl("datalist", { attr: { id: crypto.randomUUID() } })
+  const list = d.form.createEl("datalist", { attr: { id: uid() } })
   for (const name of new Set(collect(p).rows.map((r) => r.track))) list.createEl("option", { value: name })
   lane.setAttribute("list", list.id)
   const start = d.input(tr("Начало"), isoMinute(epoch, existing?.start ?? minute))
@@ -153,7 +154,7 @@ export function planDialog(p: GurpsAtlas, kind: string, existing?: Row, track = 
       })
     } else {
       const path = await p.sheetPath(name, p.folder("Кампания"))
-      const meta = stringifyYaml({ tags: ["gurps/campaign"], "gm-id": crypto.randomUUID(), ...fields })
+      const meta = stringifyYaml({ tags: ["gurps/campaign"], "gm-id": uid(), ...fields })
       const chosen = p.data.maps.find((m) => m.id === map.value)?.pins.find((pin) => pin.id === spot?.value)
       const content =
         "---\n" +

@@ -4,7 +4,7 @@
 
 Run a GURPS campaign in Obsidian. Open a location from a note, move the party through town, zoom into a building and switch to combat. The map, character sheets, turn order and campaign calendar share one vault.
 
-**Obsidian Desktop 1.8.0 or later** · **English and Russian** · Free · [MIT](LICENSE)
+**Obsidian 1.8.0 or later on desktop, Android and iOS** · **English and Russian** · Free · [MIT](LICENSE)
 
 English is the default. Choose **Settings → GURPS Atlas → Interface language → Русский** to switch this vault to Russian. Existing folders, note contents and formulas are preserved. The screenshots show the Russian interface.
 
@@ -18,6 +18,16 @@ English is the default. Choose **Settings → GURPS Atlas → Interface language
 4. Click **GURPS · GM panel** in the left ribbon or run **Open GM panel** in the command palette to open the GM sidebar.
 
 Before updating, back up your vault including its configuration folder. Disable the plugin, replace only the three release files and enable it again. **Keep `data.json`**. It stores maps, tokens, routes, the campaign clock, board cards, encounter tables saved encounters, quick actions and faction history.
+
+## Phones and tablets
+
+Install the same three files as on desktop. If the file manager hides `.obsidian`, copy them from a computer or sync the plugin folder. Enable GURPS Atlas on the device. Run **Open GM panel** from the command palette to open the sidebar.
+
+- Drag empty space to pan. Pinch with two fingers in hand mode to zoom around their midpoint. You can also use **+** and **−**.
+- Hold the map, a token, a building or a pin for about half a second to open its menu. Hold empty space to add a token.
+- Tap **Select group** next to the combat switch, then tap tokens to add or remove them. Drag a selected token to move the group immediately, or hold the destination and choose **Move** to plan travel. Tap empty space to clear the selection.
+- Swipe the top toolbar sideways for more controls. In combat, collapse or expand the turn panel next to the group button. Swipe through the sheet editor tabs.
+- **Players → Player tab** opens the masked map in another tab on mobile. Show only that tab to players. It shares the GM vault and is not an access boundary.
 
 ## Run your first scene
 
@@ -57,10 +67,10 @@ The importer supports modern `.skl`, `.adq`, `.eqp`, `.spl` files and sections o
 
 ![Tavern floor plan showing the building's own floor selector and token transfer controls](docs/floor.png)
 
-- **Place a building.** Choose **Building** and click the map or right-click and choose **Add building**. Enter its width in metres. Pick an exterior and a first-floor image from the vault or your computer. An icon marks a building without an exterior image. You can reuse existing maps without buildings as floors, preserving their pins and tokens.
+- **Place a building.** Choose **Building** and click the map or right-click and choose **Add building**. Enter its width in metres. Pick an exterior and a first-floor image from the vault or your device. An icon marks a building without an exterior image. You can reuse existing maps without buildings as floors, preserving their pins and tokens.
 - **Explore.** Click the house icon or zoom in over it. The default threshold is 3×. Set it to 0 for click-only entry. Inside, switch floors, add one with **Add floor**, or leave with **Exit** or by zooming out. Right-click the house to move it or set the entrance floor. Removing a building leaves its floors as separate maps.
 - **Transfer tokens.** Browsing floors leaves characters in place. Select tokens, right-click the house and choose **Transfer selection**. Inside, choose **Transfer tokens** and a floor or exit. Confirming preserves HP, FP and conditions and clears previous routes. Rewinding time cannot undo transfers.
-- **Size tokens.** The default diameter is one hex (1 m), with a 16-pixel minimum at distant zoom levels. Right-click a token and choose **Token settings → Token diameter** for larger sizes.
+- **Size tokens.** The default diameter is one hex (1 m), with a 16-pixel minimum at distant zoom levels (28 pixels on touch screens). Right-click a token and choose **Token settings → Token diameter** for larger sizes.
 - **Pause time.** Use **Time stops** to control pauses in either direction. The clock stops at quest deadlines, scenes, events, arrivals and the closest approach of groups on the same map. The default meeting distance is 1 m between group centres. Open the scene, stay at the stop or continue towards your original destination.
 
 ## Encounters, reinforcements and session notes
@@ -80,7 +90,7 @@ The importer supports modern `.skl`, `.adq`, `.eqp`, `.spl` files and sections o
 5. Under **Modifiers**, toggle lighting, distance, cover and wound modifiers. Override them for a group check. With no selection, the check includes all tokens and flags missing skills. Sheet checks ask for confirmation when modifiers apply.
 6. Select a target and open **Hit**. Choose hit location, damage type and DR. Enter damage or roll it, review the calculation and apply it to the token's HP. You can undo the last hit until HP changes again. This estimates injury for an ordinary human after a confirmed hit. Handle armour divisors, special traits and secondary effects manually.
 7. Drag the ruler, radius or field of view from a point or token. Enter an exact radius or sector length after releasing the mouse. Circles and sectors follow their token. Press Esc to clear the tool.
-8. Under **Players**, open a separate Obsidian window on a second screen. New maps start covered. Choose **Reveal area**, place vertices and close the polygon with the button, Enter or right-click. Hiding works the same way. You can undo the last mask change. The window follows the GM camera. Each map remembers its revealed areas until the image is replaced.
+8. Under **Players**, open the player tab on mobile or use a separate window on a second screen on desktop. New maps start covered. Choose **Reveal area**, place vertices and close the polygon with the button, Enter or right-click. Hiding works the same way. You can undo the last mask change. The window follows the GM camera. Each map remembers its revealed areas until the image is replaced.
 9. Pin labels require GM approval. Tokens in revealed areas are visible unless hidden through their context menu. Notes, HP and routes stay out of the player window. Share only that window. It uses the same vault and provides no separate access control.
 
 ## Data and privacy

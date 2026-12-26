@@ -1,3 +1,4 @@
+import { uid } from "./uid.ts"
 import { Notice } from "obsidian"
 import type GurpsAtlas from "./main"
 import { stamp } from "./model"
@@ -48,7 +49,7 @@ export function relationsDialog(p: GurpsAtlas) {
         throw Error(tr("Фракция уже существует"))
       const fields = { name: title, notes: notes.value.trim() }
       if (old) Object.assign(old, fields)
-      else factions.push({ id: crypto.randomUUID(), ...fields })
+      else factions.push({ id: uid(), ...fields })
       save()
     })
   }
@@ -81,7 +82,7 @@ export function relationsDialog(p: GurpsAtlas) {
     update()
     form.submit(tr("Сохранить"), () => {
       const entry: Relation = {
-        id: old?.id ?? crypto.randomUUID(),
+        id: old?.id ?? uid(),
         kind: mode.value as Relation["kind"],
         from: from.value,
         to: to.value,

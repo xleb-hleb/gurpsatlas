@@ -1,3 +1,4 @@
+import { uid } from "./uid.ts"
 import { tr } from "./i18n.ts"
 import { clamp, position, type Actor, type Point, type Scene } from "./model.ts"
 import { instantiate, type Sheet } from "./sheet.ts"
@@ -155,7 +156,7 @@ export async function buildWaves(
     for (let n = 2; names.has(name); n++) name = m.name + " (" + n + ")"
     names.add(name)
     const actor: Actor = {
-      id: crypto.randomUUID(),
+      id: uid(),
       origin: points[i],
       name,
       kind: m.kind,

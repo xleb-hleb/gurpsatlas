@@ -1,3 +1,4 @@
+import { uid } from "./uid.ts"
 import { relationsDialog } from "./relations-ui"
 import { tr, statName, setLanguage, locale, type Message, type Language } from "./i18n.ts"
 import { travelTo } from "./time-ui"
@@ -11,6 +12,7 @@ import { Planner, PLAN, showPlan, planDialog, sessionDialog } from "./planner"
 import {
   Notice,
   Plugin,
+  Platform,
   TFile,
   requestUrl,
   PluginSettingTab,
@@ -216,7 +218,7 @@ export default class GurpsAtlas extends Plugin {
     const ws = this.app.workspace
     let leaf = ws.getLeavesOfType(BOARD)[0]
     if (!leaf) {
-      leaf = ws.getLeaf("split", "vertical")
+      leaf = Platform.isMobile ? ws.getLeaf("tab") : ws.getLeaf("split", "vertical")
       await leaf.setViewState({ type: BOARD, active: true })
     }
     await ws.revealLeaf(leaf)
@@ -324,7 +326,7 @@ export default class GurpsAtlas extends Plugin {
     const ws = this.app.workspace
     let leaf = ws.getLeavesOfType("markdown").find((l) => l.getViewState().state?.file === path)
     if (!leaf) {
-      leaf = pane === "tab" ? ws.getLeaf("tab") : ws.getLeaf("split", "vertical")
+      leaf = pane === "tab" || Platform.isMobile ? ws.getLeaf("tab") : ws.getLeaf("split", "vertical")
       await leaf.openFile(file, { state: { mode: "preview" } })
     } else if (pane === "tab") {
       const state = leaf.getViewState()
@@ -360,7 +362,7 @@ export default class GurpsAtlas extends Plugin {
       const source = link.view
       const path = await this.sheetPath(name)
       const vault = this.app.vault
-      const id = crypto.randomUUID()
+      const id = uid()
       let image: TFile | undefined
       const extension = portrait.startsWith("iVBOR") ? ".png" : portrait.startsWith("/9j/") ? ".jpg" : ""
       if (extension) {

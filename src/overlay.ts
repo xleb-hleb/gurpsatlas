@@ -139,7 +139,8 @@ export function measure(ctx: CanvasRenderingContext2D, f: Frame, map: Scene, mar
     y = Math.max(1, Math.min(ctx.canvas.clientHeight - 27, b.y - 32))
   ctx.fillStyle = "#14232d"
   ctx.beginPath()
-  ctx.roundRect(x, y, w, 26, 6)
+  if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, w, 26, 6)
+  else ctx.rect(x, y, w, 26)
   ctx.fill()
   ctx.fillStyle = "#ffdb87"
   ctx.fillText(caption, x + 9, y + 18)

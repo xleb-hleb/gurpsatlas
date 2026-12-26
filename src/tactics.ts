@@ -1,5 +1,6 @@
+import { touchSlop } from "./touch"
 import { tr } from "./i18n.ts"
-import { Menu, Notice } from "obsidian"
+import { Menu, Notice, Platform } from "obsidian"
 import type GurpsAtlas from "./main"
 import { clamp, position, type Actor, type Point, type Scene } from "./model"
 import { groupDelta, metres, snap, whole, type Camera, type Frame, type Measure } from "./geometry"
@@ -29,6 +30,11 @@ export class Tactics {
     private redraw: () => void,
     private selectActor: (a: Actor) => void
   ) {}
+  cancelDrag() {
+    if (!this.drag) return
+    this.drag = undefined
+    this.redraw()
+  }
   private get masking() {
     return this.tool === "hide" || this.tool === "reveal"
   }
@@ -138,14 +144,9 @@ export class Tactics {
     const menu = new Menu()
     const action = (title: string, icon: string, fn: () => void) =>
       menu.addItem((i) => i.setTitle(title).setIcon(icon).onClick(fn))
-    if (audience(this.p).length)
-      action(tr("Закрыть окно игроков"), "monitor-off", () => {
-        for (const leaf of audience(this.p)) leaf.detach()
-        this.redraw()
-      })
-    else
+    if (Platform.isMobile || !audience(this.p).length)
       action(
-        tr("Окно игроков"),
+        Platform.isMobile ? tr("Вкладка игроков") : tr("Окно игроков"),
         "monitor",
         asyncAction(async () => {
           await showAudience(this.p)
@@ -153,6 +154,15 @@ export class Tactics {
           if (!this.scene?.sight?.mask?.length)
             new Notice(tr("Карта закрыта. Откройте область через меню «Игроки»."))
         })
+      )
+    if (audience(this.p).length)
+      action(
+        Platform.isMobile ? tr("Закрыть вкладку игроков") : tr("Закрыть окно игроков"),
+        "monitor-off",
+        () => {
+          for (const leaf of audience(this.p)) leaf.detach()
+          this.redraw()
+        }
       )
     menu.addSeparator()
     action(tr("Открыть область"), "scan", () => this.pick("reveal"))
@@ -402,7 +412,7 @@ export class Tactics {
       const update = (ev: PointerEvent) => {
         const x = ev.clientX - e.clientX,
           y = ev.clientY - e.clientY
-        if (!suppress && Math.hypot(x, y) < 4) return
+        if (!suppress && Math.hypot(x, y) < (e.pointerType === "touch" ? touchSlop : 4)) return
         if (!suppress && !selected.has(a.id)) this.selectActor(a)
         suppress = true
         const pt = { x: first.x + x / f.width, y: first.y + y / f.height }

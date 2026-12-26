@@ -1,3 +1,4 @@
+import { uid } from "./uid.ts"
 import { relationsDialog } from "./relations-ui"
 import { locale, tr } from "./i18n.ts"
 import { colorPicker, tint } from "./colors"
@@ -14,7 +15,7 @@ import { sheetText } from "./mentor"
 export const SIDE = "gurps-navigation"
 
 function emptySheet(name: string) {
-  return sheetText(name, crypto.randomUUID(), newBody(blank(name)))
+  return sheetText(name, uid(), newBody(blank(name)))
 }
 
 export function newCharacter(plugin: GurpsAtlas, folder?: TFolder) {

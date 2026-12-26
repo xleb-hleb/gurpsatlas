@@ -1,5 +1,5 @@
 import { tr } from "./i18n.ts"
-import { ItemView, type WorkspaceLeaf } from "obsidian"
+import { ItemView, Platform, type WorkspaceLeaf } from "obsidian"
 import type GurpsAtlas from "./main"
 import { position, darkness, type Scene } from "./model"
 import { frame, project, visible, tokenDiameter, type Camera } from "./geometry"
@@ -16,7 +16,7 @@ export async function showAudience(p: GurpsAtlas) {
   const ws = p.app.workspace
   let leaf = audience(p)[0]
   if (!leaf) {
-    leaf = ws.openPopoutLeaf()
+    leaf = Platform.isMobile ? ws.getLeaf("tab") : ws.openPopoutLeaf()
     await leaf.setViewState({ type: AUDIENCE, active: true })
   }
   await ws.revealLeaf(leaf)

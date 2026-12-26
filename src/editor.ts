@@ -1,3 +1,4 @@
+import { uid } from "./uid.ts"
 import { locale, tr, term, statName, itemLabel } from "./i18n.ts"
 import { library } from "./library"
 import { editorTree } from "./folder-ui"
@@ -547,7 +548,7 @@ export async function editSheet(plugin: GurpsAtlas, file?: TFile, initial = "ÐŸÐ
         const path = await plugin.sheetPath(sheet.name, location?.value)
         const saved = await vault.create(
           path + ".md",
-          sheetText(sheet.name, crypto.randomUUID(), newBody(sheet), "", portrait.value)
+          sheetText(sheet.name, uid(), newBody(sheet), "", portrait.value)
         )
         await plugin.openNote(saved.path, "tab")
       }
