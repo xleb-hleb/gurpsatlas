@@ -1,9 +1,11 @@
+import { avoidMobileNavigation } from "./mobile-layout"
+import { bindTimeSlider } from "./time-slider"
 import { portraitPicker } from "./portrait"
 import { uid } from "./uid.ts"
 import { touchMap, touchSlop } from "./touch"
 import { configureActions, quickBar } from "./quick-ui"
 import { locale, tr, term } from "./i18n.ts"
-import { nextStops, type Stop } from "./stops"
+import { type Stop } from "./stops"
 import { stopsFor, timeOptions, travelTo } from "./time-ui"
 import { approach, entrance, floorList, houseOf, sceneLabel } from "./buildings"
 import { editHouse, floorSource, imageField, transfer } from "./house-ui"
@@ -84,6 +86,8 @@ export class Atlas extends ItemView {
   private multiTouch = false
   private compactFight = false
   private clearTouch?: () => void
+  private clearNavigation?: () => void
+  private cancelTimeSlider?: () => void
   private get touch() {
     return (
       Platform.isMobile ||
@@ -122,6 +126,8 @@ export class Atlas extends ItemView {
     this.render()
   }
   async onClose() {
+    this.cancelTimeSlider?.()
+    this.clearNavigation?.()
     this.clearTouch?.()
     this.observer?.disconnect()
   }
@@ -286,6 +292,10 @@ export class Atlas extends ItemView {
     this.render()
   }
   render() {
+    this.cancelTimeSlider?.()
+    this.cancelTimeSlider = undefined
+    this.clearNavigation?.()
+    this.clearNavigation = undefined
     this.clearTouch?.()
     this.observer?.disconnect()
     this.opening = ""
@@ -299,6 +309,7 @@ export class Atlas extends ItemView {
     root.empty()
     root.addClass("ga-root")
     root.toggleClass("ga-touch", this.touch)
+    if (Platform.isMobile) this.clearNavigation = avoidMobileNavigation(root)
     const map = this.map
     for (const id of this.selected) if (!map?.actors.some((a) => a.id === id)) this.selected.delete(id)
     root.toggleClass("ga-battle", !!map && this.battle)
@@ -1430,19 +1441,29 @@ export class Atlas extends ItemView {
     this.startLabel = track.createSpan()
     this.endLabel = track.createSpan()
     let scrub: { origin: number; stops: Stop[] } | undefined
-    this.slider.oninput = () => {
-      scrub ??= { origin: this.data.minute, stops: stopsFor(this.plugin) }
-      const target = Number(this.slider.value) / 60
-      this.data.minute = nextStops(scrub.stops, scrub.origin, target)[0]?.at ?? target
-      this.draw()
-    }
-    this.slider.onchange = () => {
-      const target = Number(this.slider.value) / 60
-      if (scrub) this.data.minute = scrub.origin
-      const events = scrub?.stops
-      scrub = undefined
-      this.jump(target, events)
-    }
+    this.cancelTimeSlider = bindTimeSlider(
+      this.slider,
+      (seconds) => {
+        scrub ??= { origin: this.data.minute, stops: stopsFor(this.plugin) }
+        this.data.minute = seconds / 60
+        this.time.setText(stamp(this.data))
+        this.draw()
+      },
+      (seconds) => {
+        if (scrub) this.data.minute = scrub.origin
+        const events = scrub?.stops
+        scrub = undefined
+        this.jump(seconds / 60, events)
+      },
+      () => {
+        if (!scrub) return
+        this.data.minute = scrub.origin
+        scrub = undefined
+        this.range()
+        this.time.setText(stamp(this.data))
+        this.draw()
+      }
+    )
     this.range()
     button(bar, tr("Следующий интервал"), "chevron-right", () => shift(1), true)
     const spans: Choice[] = [

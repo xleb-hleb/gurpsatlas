@@ -33,8 +33,8 @@ Install the same three files as on desktop. If the file manager hides `.obsidian
 
 1. Choose **Create sheet** to create a character or **Import from GMentor** to import a viewable GMentor link. The import creates a standalone note in `Characters`.
 2. Choose **World map → Create map**. Select your map image and enter its full width in kilometres. For a 40 m map, enter `0.04`.
-3. Right-click the map, select **Add token** and link the token to a sheet. To move a group, Ctrl-click the tokens, right-click the destination and choose **Move**. Enter a speed in km/h and drag the time slider. All groups travel simultaneously.
-4. Choose **Combat** for rounds and turn order. Open **GM board** for the GM board, current stats and log. Use **Dice** to roll 1 to 100 six-sided dice with a modifier, or click a skill or attribute on a sheet for a 3d6 check.
+3. Right-click the map, select **Add token** and link the token to a sheet. To move a group, Ctrl-click the tokens, right-click the destination and choose **Move**. Enter a speed in km/h and drag the time slider. All groups travel simultaneously. Drag the slider to preview a time, then release it to apply the move and trigger scheduled stops.
+4. Choose **Combat** for rounds and turn order. Open **GM board** for the GM board, current stats and log. Use **Dice** to enter a formula such as `3d6+2` (1 to 100 six-sided dice), or click a skill or attribute on a sheet for a 3d6 check.
 
 ## Character sheets
 

@@ -9,6 +9,11 @@ export function locale() {
 }
 
 const english = {
+  "Последний бросок": "Last roll",
+  "Введите формулу вида 3d6+2 (от 1 до 100 кубиков).": "Enter a formula like 3d6+2 (1 to 100 dice).",
+  "Формула кубиков": "Dice formula",
+  "Например, 3d6+2 или 2d6-1.": "For example, 3d6+2 or 2d6-1.",
+  "История бросков": "Roll history",
   Преимущества: "Advantages",
   Недостатки: "Disadvantages",
   "Загрузить портрет": "Upload portrait",

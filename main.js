@@ -46,6 +46,11 @@ function locale() {
   return language;
 }
 var english = {
+  "\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0439 \u0431\u0440\u043E\u0441\u043E\u043A": "Last roll",
+  "\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0444\u043E\u0440\u043C\u0443\u043B\u0443 \u0432\u0438\u0434\u0430 3d6+2 (\u043E\u0442 1 \u0434\u043E 100 \u043A\u0443\u0431\u0438\u043A\u043E\u0432).": "Enter a formula like 3d6+2 (1 to 100 dice).",
+  "\u0424\u043E\u0440\u043C\u0443\u043B\u0430 \u043A\u0443\u0431\u0438\u043A\u043E\u0432": "Dice formula",
+  "\u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440, 3d6+2 \u0438\u043B\u0438 2d6-1.": "For example, 3d6+2 or 2d6-1.",
+  "\u0418\u0441\u0442\u043E\u0440\u0438\u044F \u0431\u0440\u043E\u0441\u043A\u043E\u0432": "Roll history",
   \u041F\u0440\u0435\u0438\u043C\u0443\u0449\u0435\u0441\u0442\u0432\u0430: "Advantages",
   \u041D\u0435\u0434\u043E\u0441\u0442\u0430\u0442\u043A\u0438: "Disadvantages",
   "\u0417\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044C \u043F\u043E\u0440\u0442\u0440\u0435\u0442": "Upload portrait",
@@ -1087,16 +1092,24 @@ function check(total, target) {
   if (total >= 17 || total > target) return "\u041F\u0440\u043E\u0432\u0430\u043B";
   return "\u0423\u0441\u043F\u0435\u0445";
 }
-function roll(count, modifier, target) {
+function rollDice(count, modifier, target, random = Math.random) {
   if (!Number.isInteger(count) || count < 1 || count > 100 || !Number.isSafeInteger(modifier))
     throw Error(tr("\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u043E\u0442 1 \u0434\u043E 100 \u043A\u0443\u0431\u0438\u043A\u043E\u0432 \u0438 \u0446\u0435\u043B\u0443\u044E \u043F\u043E\u043F\u0440\u0430\u0432\u043A\u0443"));
-  const dice = Array.from({ length: count }, () => 1 + Math.floor(6 * Math.random()));
+  const dice = Array.from({ length: count }, () => 1 + Math.floor(6 * random()));
   const sum2 = dice.reduce((a, b) => a + b, 0);
   const sign2 = modifier ? (modifier > 0 ? "+" : "") + modifier : "";
-  const faces = "[" + dice.join(" \xB7 ") + "]";
-  if (target === void 0) return `${count}d6${sign2}  ${faces} = ${sum2 + modifier}`;
-  const level = target + modifier;
-  return `${faces} = ${sum2} ${tr("\u043F\u0440\u043E\u0442\u0438\u0432")} ${level} \xB7 ${term(check(sum2, level))}`;
+  return {
+    dice,
+    modifier,
+    total: target === void 0 ? sum2 + modifier : sum2,
+    target: target === void 0 ? void 0 : target + modifier,
+    formula: count + "d6" + (target === void 0 ? sign2 : "")
+  };
+}
+function rollText(result) {
+  const faces = "[" + result.dice.join(" \xB7 ") + "]";
+  if (result.target === void 0) return `${result.formula}  ${faces} = ${result.total}`;
+  return `${faces} = ${result.total} ${tr("\u043F\u0440\u043E\u0442\u0438\u0432")} ${result.target} \xB7 ${term(check(result.total, result.target))}`;
 }
 
 // src/calendar.ts
@@ -3549,7 +3562,7 @@ function encounters(p, tools = {}, start = "tables") {
       cell.title = r?.text || r?.loot || r?.file || all.find((t) => t.id === r?.next)?.name || p.data.packs?.find((t) => t.id === r?.pack)?.name || tr("\u0411\u0435\u0437 \u0432\u0441\u0442\u0440\u0435\u0447\u0438");
     }
     const result = inner.createDiv({ cls: "ga-rolled" });
-    function roll2() {
+    function roll() {
       const steps = rollTable(all, selected, terrain);
       result.empty();
       for (const step of steps) {
@@ -3578,7 +3591,7 @@ function encounters(p, tools = {}, start = "tables") {
         log.disabled = true;
       });
     }
-    const cast = button(inner, tr("\u0411\u0440\u043E\u0441\u0438\u0442\u044C 3d6"), "dices", () => guard(roll2));
+    const cast = button(inner, tr("\u0411\u0440\u043E\u0441\u0438\u0442\u044C 3d6"), "dices", () => guard(roll));
     cast.addClass("mod-cta");
     inner.insertBefore(cast, result);
   }
@@ -4064,7 +4077,7 @@ function groupDialog(p, map, group) {
   const mods = adjustmentsForm(d, map);
   const extra = numberInput(d.input(tr("\u0420\u0430\u0437\u043E\u0432\u0430\u044F \u043F\u043E\u043F\u0440\u0430\u0432\u043A\u0430"), "0"));
   const results = d.form.createDiv({ cls: "ga-group-results" });
-  function draw(roll2 = false) {
+  function draw(roll = false) {
     const delta = sum(mods) + asNumber(extra);
     results.empty();
     for (const { actor, values } of actors) {
@@ -4076,7 +4089,7 @@ function groupDialog(p, map, group) {
         continue;
       }
       row.createSpan({ text: base + " " + sign(delta) + " = " + (base + delta) });
-      if (roll2) {
+      if (roll) {
         const result = testRoll(base, delta);
         const detail = result.dice.join(" + ") + " = " + result.total + " \xB7 " + term(result.outcome) + " (" + sign(result.margin) + ")";
         row.createEl("small", {
@@ -4086,7 +4099,7 @@ function groupDialog(p, map, group) {
         record2(map, actor.name + " \xB7 " + statName(skill.value) + " " + result.target + " \xB7 " + detail);
       }
     }
-    if (roll2) p.refresh();
+    if (roll) p.refresh();
   }
   draw();
   extra.min = "-10000";
@@ -4921,6 +4934,128 @@ function registerLibrary(p) {
 // src/main.ts
 var import_obsidian16 = require("obsidian");
 
+// src/mobile-layout.ts
+function avoidMobileNavigation(root) {
+  const doc = root.ownerDocument;
+  const view = doc.defaultView;
+  let bars = [];
+  let frame2 = 0;
+  const update = () => {
+    frame2 = 0;
+    const bounds2 = root.getBoundingClientRect();
+    let inset = 0;
+    for (const bar of bars) {
+      const style = view.getComputedStyle(bar);
+      const rect = bar.getBoundingClientRect();
+      if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0 || !rect.height || rect.right <= bounds2.left || rect.left >= bounds2.right || rect.top >= bounds2.bottom || rect.bottom <= bounds2.top || bar.hasClass("mobile-navbar") && doc.body.hasClass("is-hidden-nav"))
+        continue;
+      inset = Math.max(inset, Math.ceil(bounds2.bottom - rect.top + 6));
+    }
+    const value = inset + "px";
+    if (root.style.getPropertyValue("--ga-navigation-inset") !== value)
+      root.style.setProperty("--ga-navigation-inset", value);
+  };
+  const schedule = () => {
+    if (!frame2) frame2 = view.requestAnimationFrame(update);
+  };
+  const sizes = new ResizeObserver(schedule);
+  const attributes2 = new MutationObserver(schedule);
+  const findBars = () => {
+    const next = Array.from(doc.querySelectorAll(".mobile-navbar,.mobile-toolbar"));
+    if (next.length !== bars.length || next.some((bar, i) => bar !== bars[i])) {
+      sizes.disconnect();
+      attributes2.disconnect();
+      bars = next;
+      sizes.observe(root);
+      attributes2.observe(doc.body, { attributes: true, attributeFilter: ["class", "style"] });
+      for (const bar of bars) {
+        sizes.observe(bar);
+        attributes2.observe(bar, { attributes: true, attributeFilter: ["class", "style", "hidden"] });
+      }
+    }
+    schedule();
+  };
+  const navigation = new MutationObserver((records) => {
+    if (records.some((record3) => !root.contains(record3.target))) findBars();
+  });
+  navigation.observe(doc.body, { childList: true, subtree: true });
+  sizes.observe(root);
+  attributes2.observe(doc.body, { attributes: true, attributeFilter: ["class", "style"] });
+  findBars();
+  doc.addEventListener("transitionend", schedule, true);
+  view.addEventListener("resize", findBars);
+  view.visualViewport?.addEventListener("resize", schedule);
+  return () => {
+    sizes.disconnect();
+    attributes2.disconnect();
+    navigation.disconnect();
+    doc.removeEventListener("transitionend", schedule, true);
+    view.removeEventListener("resize", findBars);
+    view.visualViewport?.removeEventListener("resize", schedule);
+    if (frame2) view.cancelAnimationFrame(frame2);
+    root.style.removeProperty("--ga-navigation-inset");
+  };
+}
+
+// src/time-slider.ts
+function bindTimeSlider(slider, preview, commit, cancel) {
+  let pointer;
+  function move(event) {
+    const rect = slider.getBoundingClientRect();
+    const inset = Math.min(10, rect.width / 4);
+    const fraction = Math.max(
+      0,
+      Math.min(1, (event.clientX - rect.left - inset) / Math.max(1, rect.width - 2 * inset))
+    );
+    const min = Number(slider.min);
+    const max = Number(slider.max);
+    slider.value = String(Math.round(min + (max - min) * fraction));
+    preview(Number(slider.value));
+  }
+  slider.oninput = () => {
+    if (pointer === void 0) preview(Number(slider.value));
+  };
+  slider.onchange = () => {
+    if (pointer === void 0) commit(Number(slider.value));
+  };
+  slider.onpointerdown = (event) => {
+    if (event.pointerType !== "touch" || event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (pointer !== void 0) return;
+    pointer = event.pointerId;
+    slider.setPointerCapture(pointer);
+    move(event);
+  };
+  slider.onpointermove = (event) => {
+    if (event.pointerId !== pointer) return;
+    event.preventDefault();
+    event.stopPropagation();
+    move(event);
+  };
+  slider.onpointerup = (event) => {
+    if (event.pointerId !== pointer) return;
+    event.preventDefault();
+    event.stopPropagation();
+    move(event);
+    pointer = void 0;
+    commit(Number(slider.value));
+  };
+  const reset = () => {
+    pointer = void 0;
+    cancel();
+  };
+  slider.onpointercancel = (event) => {
+    if (pointer === void 0 || event.pointerId === pointer) reset();
+  };
+  slider.onlostpointercapture = () => {
+    if (pointer !== void 0) reset();
+  };
+  for (const name of ["touchstart", "touchmove", "touchend"])
+    slider.addEventListener(name, (event) => event.stopPropagation(), { passive: true });
+  return reset;
+}
+
 // src/portrait.ts
 function portraitPicker(app, parent, previous = "", empty = tr("\u0411\u0435\u0437 \u043F\u043E\u0440\u0442\u0440\u0435\u0442\u0430")) {
   const root = parent.createDiv({ cls: "ga-portrait-picker" });
@@ -5152,8 +5287,8 @@ function customRoll(name, value, damage) {
 }
 
 // src/quick-ui.ts
-function caption(roll2) {
-  return roll2.name + " \xB7 " + ("dice" in roll2 ? roll2.dice : roll2.target);
+function caption(roll) {
+  return roll.name + " \xB7 " + ("dice" in roll ? roll.dice : roll.target);
 }
 function configureActions(p, actor) {
   const d = new Dialog(p.app, actor.name + " \xB7 " + tr("\u0411\u044B\u0441\u0442\u0440\u044B\u0435 \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u044F"));
@@ -5162,10 +5297,10 @@ function configureActions(p, actor) {
   const slots = Array.from({ length: 3 }, (_, i) => {
     const old = actor.quick?.[i];
     const options3 = [["", tr("\u041F\u0443\u0441\u0442\u043E")]];
-    for (const [key, roll2] of available)
+    for (const [key, roll] of available)
       options3.push([
         key,
-        ("dice" in roll2 ? tr("\u0423\u0440\u043E\u043D \u0438\u0437 \u043B\u0438\u0441\u0442\u0430") : tr("\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u0438\u0437 \u043B\u0438\u0441\u0442\u0430")) + " \xB7 " + caption(roll2)
+        ("dice" in roll ? tr("\u0423\u0440\u043E\u043D \u0438\u0437 \u043B\u0438\u0441\u0442\u0430") : tr("\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u0438\u0437 \u043B\u0438\u0441\u0442\u0430")) + " \xB7 " + caption(roll)
       ]);
     if (old?.source === "sheet" && !available.has(old.key))
       options3.push([old.key, tr("\u041D\u0435\u0442 \u0432 \u043B\u0438\u0441\u0442\u0435") + " \xB7 " + old.key.slice(old.key.indexOf(":") + 1)]);
@@ -5205,12 +5340,12 @@ function quickBar(p, parent, actor) {
   const bar = parent.createDiv({ cls: "ga-quick" });
   const actions = actor.quick?.filter((a) => a !== null) ?? [];
   for (const action2 of actions) {
-    const roll2 = quickRoll(actor, action2);
-    if (!roll2) {
+    const roll = quickRoll(actor, action2);
+    if (!roll) {
       button(bar, tr("\u041D\u0435\u0442 \u0432 \u043B\u0438\u0441\u0442\u0435"), "triangle-alert", () => configureActions(p, actor));
       continue;
     }
-    button(bar, caption(roll2), "dice-3", () => {
+    button(bar, caption(roll), "dice-3", () => {
       const current = quickRoll(actor, action2);
       if (!current) return configureActions(p, actor);
       if ("dice" in current) p.damage(current.dice);
@@ -7069,6 +7204,8 @@ var Atlas = class extends import_obsidian13.ItemView {
   multiTouch = false;
   compactFight = false;
   clearTouch;
+  clearNavigation;
+  cancelTimeSlider;
   get touch() {
     return import_obsidian13.Platform.isMobile || !!this.contentEl.ownerDocument.defaultView?.matchMedia("(any-pointer: coarse)").matches;
   }
@@ -7092,6 +7229,8 @@ var Atlas = class extends import_obsidian13.ItemView {
     this.render();
   }
   async onClose() {
+    this.cancelTimeSlider?.();
+    this.clearNavigation?.();
     this.clearTouch?.();
     this.observer?.disconnect();
   }
@@ -7243,6 +7382,10 @@ var Atlas = class extends import_obsidian13.ItemView {
     this.render();
   }
   render() {
+    this.cancelTimeSlider?.();
+    this.cancelTimeSlider = void 0;
+    this.clearNavigation?.();
+    this.clearNavigation = void 0;
     this.clearTouch?.();
     this.observer?.disconnect();
     this.opening = "";
@@ -7256,6 +7399,7 @@ var Atlas = class extends import_obsidian13.ItemView {
     root.empty();
     root.addClass("ga-root");
     root.toggleClass("ga-touch", this.touch);
+    if (import_obsidian13.Platform.isMobile) this.clearNavigation = avoidMobileNavigation(root);
     const map = this.map;
     for (const id of this.selected) if (!map?.actors.some((a) => a.id === id)) this.selected.delete(id);
     root.toggleClass("ga-battle", !!map && this.battle);
@@ -8254,19 +8398,29 @@ var Atlas = class extends import_obsidian13.ItemView {
     this.startLabel = track.createSpan();
     this.endLabel = track.createSpan();
     let scrub;
-    this.slider.oninput = () => {
-      scrub ??= { origin: this.data.minute, stops: stopsFor(this.plugin) };
-      const target = Number(this.slider.value) / 60;
-      this.data.minute = nextStops(scrub.stops, scrub.origin, target)[0]?.at ?? target;
-      this.draw();
-    };
-    this.slider.onchange = () => {
-      const target = Number(this.slider.value) / 60;
-      if (scrub) this.data.minute = scrub.origin;
-      const events = scrub?.stops;
-      scrub = void 0;
-      this.jump(target, events);
-    };
+    this.cancelTimeSlider = bindTimeSlider(
+      this.slider,
+      (seconds) => {
+        scrub ??= { origin: this.data.minute, stops: stopsFor(this.plugin) };
+        this.data.minute = seconds / 60;
+        this.time.setText(stamp(this.data));
+        this.draw();
+      },
+      (seconds) => {
+        if (scrub) this.data.minute = scrub.origin;
+        const events = scrub?.stops;
+        scrub = void 0;
+        this.jump(seconds / 60, events);
+      },
+      () => {
+        if (!scrub) return;
+        this.data.minute = scrub.origin;
+        scrub = void 0;
+        this.range();
+        this.time.setText(stamp(this.data));
+        this.draw();
+      }
+    );
     this.range();
     button(bar, tr("\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u0438\u043D\u0442\u0435\u0440\u0432\u0430\u043B"), "chevron-right", () => shift(1), true);
     const spans = [
@@ -8974,16 +9128,16 @@ var CharacterView = class {
       if (issue) info.createEl("small", { cls: "ga-problem", text: issue.slice(entry.name.length + 3) });
       info.onclick = () => this.connections(name);
       const lo = +this.low.rolls[index].value, hi = +this.high.rolls[index].value;
-      const roll2 = button(
+      const roll = button(
         row,
         range(lo, hi),
         "dices",
         () => this.plugin.dice(name, +instantiate(this.sheet).rolls[index].value)
       );
-      roll2.title = tr("\u0411\u0440\u043E\u0441\u0438\u0442\u044C 3d6 \xB7 ") + name;
-      roll2.setAttribute("aria-label", roll2.title);
-      roll2.addClass("ga-throw");
-      roll2.disabled = !active;
+      roll.title = tr("\u0411\u0440\u043E\u0441\u0438\u0442\u044C 3d6 \xB7 ") + name;
+      roll.setAttribute("aria-label", roll.title);
+      roll.addClass("ga-throw");
+      roll.disabled = !active;
       if (entry.damage)
         button(row, entry.damage, "", () => this.plugin.damage(entry.damage)).disabled = !active;
     });
@@ -9278,10 +9432,10 @@ var GurpsAtlas = class extends import_obsidian16.Plugin {
   damage(expression) {
     try {
       const { count, modifier } = damageDice(expression);
-      const result = roll(count, modifier);
-      this.log.unshift(result);
+      const result = rollDice(count, modifier);
+      this.log.unshift({ label: tr("\u0423\u0440\u043E\u043D"), result });
       this.log.length = Math.min(20, this.log.length);
-      new import_obsidian16.Notice(tr("\u0423\u0440\u043E\u043D \xB7 ") + result);
+      new import_obsidian16.Notice(tr("\u0423\u0440\u043E\u043D \xB7 ") + rollText(result));
     } catch (e) {
       new import_obsidian16.Notice(String(e));
     }
@@ -9298,56 +9452,109 @@ var GurpsAtlas = class extends import_obsidian16.Plugin {
   }
   dice(label2 = "", target) {
     const dialog = new Dialog(this.app, label2 ? label2 + " \xB7 " + target : tr("\u0411\u0440\u043E\u0441\u043E\u043A \u043A\u0443\u0431\u0438\u043A\u043E\u0432"));
-    let count;
-    if (target === void 0) {
-      const row = dialog.form.createDiv({ cls: "ga-actions" });
-      for (const n of [1, 2, 3, 4, 5, 6])
-        button(row, n + "d6", "", () => {
-          count.value = String(n);
-        });
-      count = dialog.input(tr("\u041A\u043E\u043B\u0438\u0447\u0435\u0441\u0442\u0432\u043E d6"), "3");
-    }
-    const modifier = dialog.input(
-      target === void 0 ? tr("\u041F\u043E\u043F\u0440\u0430\u0432\u043A\u0430 \u043A \u0441\u0443\u043C\u043C\u0435") : tr("\u041F\u043E\u043F\u0440\u0430\u0432\u043A\u0430 \u043A \u0443\u0440\u043E\u0432\u043D\u044E \xB7 3d6"),
-      "0"
+    dialog.modalEl.addClass("ga-dice-dialog");
+    const generic = target === void 0;
+    const input = dialog.input(
+      generic ? tr("\u0424\u043E\u0440\u043C\u0443\u043B\u0430 \u043A\u0443\u0431\u0438\u043A\u043E\u0432") : tr("\u041F\u043E\u043F\u0440\u0430\u0432\u043A\u0430 \u043A \u0443\u0440\u043E\u0432\u043D\u044E \xB7 3d6"),
+      generic ? "3d6" : "0",
+      generic ? "3d6+2" : "0"
     );
+    input.addClass("ga-dice-input");
+    if (generic) {
+      const row = dialog.form.createDiv({ cls: "ga-dice-presets" });
+      for (const count of [1, 2, 3, 4, 5, 6]) {
+        button(row, count + "d6", "", () => {
+          let modifier = 0;
+          try {
+            modifier = damageDice(input.value).modifier;
+          } catch {
+          }
+          input.value = count + "d6" + (modifier ? (modifier > 0 ? "+" : "") + modifier : "");
+          input.focus();
+        });
+      }
+      dialog.help(tr("\u041D\u0430\u043F\u0440\u0438\u043C\u0435\u0440, 3d6+2 \u0438\u043B\u0438 2d6-1."));
+    }
     const scene = this.data.maps.find((m) => m.id === this.data.current);
     const mods = scene && target !== void 0 ? adjustments(scene).filter((x) => x.on) : [];
     const bonus = sum(mods);
     if (mods.length) {
       const preview = dialog.help("");
       const update = () => preview.setText(
-        breakdown(mods) + tr(" \xB7 \u0420\u0430\u0437\u043E\u0432\u0430\u044F ") + modifier.value + tr(" \u2192 \u0443\u0440\u043E\u0432\u0435\u043D\u044C ") + (target + bonus + Number(modifier.value))
+        breakdown(mods) + tr(" \xB7 \u0420\u0430\u0437\u043E\u0432\u0430\u044F ") + input.value + tr(" \u2192 \u0443\u0440\u043E\u0432\u0435\u043D\u044C ") + (target + bonus + Number(input.value))
       );
-      modifier.oninput = update;
+      input.oninput = update;
       update();
     }
-    const result = dialog.form.createDiv({ cls: "ga-result" });
+    const result = dialog.form.createDiv({
+      cls: "ga-result",
+      attr: { "aria-live": "polite", "aria-atomic": "true" }
+    });
     const history = dialog.form.createDiv({ cls: "ga-history" });
+    let rolled = false;
     const refresh = () => {
-      result.setText(this.log[0] ?? "");
+      result.empty();
       history.empty();
-      for (const text of this.log.slice(1)) history.createDiv({ text });
+      const latest = this.log[0];
+      if (latest) {
+        const { result: value, label: label3 } = latest;
+        result.createDiv({
+          cls: "ga-dice-kicker",
+          text: [rolled ? tr("\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442") : tr("\u041F\u043E\u0441\u043B\u0435\u0434\u043D\u0438\u0439 \u0431\u0440\u043E\u0441\u043E\u043A"), label3, value.formula].filter(Boolean).join(" \xB7 ")
+        });
+        const total = result.createDiv({ cls: "ga-dice-total" });
+        total.createEl("strong", { text: String(value.total) });
+        if (value.target !== void 0) {
+          total.createSpan({ text: tr("\u043F\u0440\u043E\u0442\u0438\u0432") + " " + value.target });
+          const outcome2 = check(value.total, value.target);
+          result.createDiv({
+            cls: "ga-dice-outcome " + (outcome2 === "\u0423\u0441\u043F\u0435\u0445" || outcome2 === "\u041A\u0440\u0438\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439 \u0443\u0441\u043F\u0435\u0445" ? "ga-dice-success" : "ga-dice-failure"),
+            text: term(outcome2)
+          });
+        }
+        const faces = result.createDiv({ cls: "ga-dice-faces" });
+        for (const face of value.dice) faces.createSpan({ text: String(face) });
+        if (value.target === void 0 && value.modifier)
+          faces.createSpan({
+            cls: "ga-dice-modifier",
+            text: (value.modifier > 0 ? "+" : "") + value.modifier
+          });
+      }
+      if (this.log.length > 1) {
+        history.createEl("strong", { text: tr("\u0418\u0441\u0442\u043E\u0440\u0438\u044F \u0431\u0440\u043E\u0441\u043A\u043E\u0432") });
+        for (const entry of this.log.slice(1))
+          history.createDiv({ text: [entry.label, rollText(entry.result)].filter(Boolean).join(" \xB7 ") });
+      }
+    };
+    const parseFormula = (formula2) => {
+      try {
+        return damageDice(formula2);
+      } catch {
+        input.focus();
+        throw Error(tr("\u0412\u0432\u0435\u0434\u0438\u0442\u0435 \u0444\u043E\u0440\u043C\u0443\u043B\u0443 \u0432\u0438\u0434\u0430 3d6+2 (\u043E\u0442 1 \u0434\u043E 100 \u043A\u0443\u0431\u0438\u043A\u043E\u0432)."));
+      }
     };
     const run = () => {
       try {
-        const value = roll(count ? asNumber(count, 1, 100) : 3, asNumber(modifier) + bonus, target);
-        this.log.unshift(label2 ? label2 + " \xB7 " + value : value);
+        const { count, modifier } = generic ? parseFormula(input.value) : { count: 3, modifier: asNumber(input) + bonus };
+        const value = rollDice(count, modifier, target);
+        rolled = true;
+        this.log.unshift({ label: label2, result: value });
         this.log.length = Math.min(20, this.log.length);
         refresh();
+        submit.setText(tr("\u0411\u0440\u043E\u0441\u0438\u0442\u044C \u0435\u0449\u0451 \u0440\u0430\u0437"));
       } catch (e) {
         new import_obsidian16.Notice(String(e));
       }
     };
-    const b = dialog.form.createEl("button", { type: "submit", cls: "mod-cta", text: tr("\u0411\u0440\u043E\u0441\u0438\u0442\u044C") });
+    const submit = dialog.form.createEl("button", { type: "submit", cls: "mod-cta", text: tr("\u0411\u0440\u043E\u0441\u0438\u0442\u044C") });
+    submit.type = "submit";
     dialog.form.onsubmit = (e) => {
       e.preventDefault();
       run();
     };
-    if (target !== void 0 && !mods.length) {
-      run();
-      b.setText(tr("\u0411\u0440\u043E\u0441\u0438\u0442\u044C \u0435\u0449\u0451 \u0440\u0430\u0437"));
-    } else refresh();
+    if (target !== void 0 && !mods.length) run();
+    else refresh();
     dialog.open();
   }
   sheetId(file) {

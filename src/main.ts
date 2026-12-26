@@ -1,6 +1,6 @@
 import { uid } from "./uid.ts"
 import { relationsDialog } from "./relations-ui"
-import { tr, statName, setLanguage, locale, type Message, type Language } from "./i18n.ts"
+import { tr, term, statName, setLanguage, locale, type Message, type Language } from "./i18n.ts"
 import { travelTo } from "./time-ui"
 import { registerPlaces } from "./place-ui"
 import { encounters } from "./encounter-ui"
@@ -21,7 +21,16 @@ import {
   type WorkspaceLeaf
 } from "obsidian"
 import { Atlas, VIEW } from "./atlas"
-import { isCampaign, localDate, roll, type Actor, type Campaign } from "./model"
+import {
+  isCampaign,
+  localDate,
+  rollDice,
+  rollText,
+  check,
+  type DiceResult,
+  type Actor,
+  type Campaign
+} from "./model"
 import { mentorUrl, parseMentor, sheetText } from "./mentor"
 import { damageDice, instantiate, parseEntry, readSheet } from "./sheet"
 import { editSheet, sheetPicker } from "./editor"
@@ -33,7 +42,7 @@ import { registerCharacterSheets } from "./character-view"
 export default class GurpsAtlas extends Plugin {
   data: Campaign = { version: 1, maps: [], current: "", minute: 480 }
   private writes = Promise.resolve()
-  private log: string[] = []
+  private log: { label: string; result: DiceResult }[] = []
   private commandLabels = new Map<Command, Message>()
   readonly redrawSheets = new Set<() => void>()
   panelIcon?: HTMLElement
@@ -231,10 +240,10 @@ export default class GurpsAtlas extends Plugin {
   damage(expression: string) {
     try {
       const { count, modifier } = damageDice(expression)
-      const result = roll(count, modifier)
-      this.log.unshift(result)
+      const result = rollDice(count, modifier)
+      this.log.unshift({ label: tr("Урон"), result })
       this.log.length = Math.min(20, this.log.length)
-      new Notice(tr("Урон · ") + result)
+      new Notice(tr("Урон · ") + rollText(result))
     } catch (e) {
       new Notice(String(e))
     }
@@ -251,19 +260,30 @@ export default class GurpsAtlas extends Plugin {
   }
   dice(label = "", target?: number) {
     const dialog = new Dialog(this.app, label ? label + " · " + target : tr("Бросок кубиков"))
-    let count: HTMLInputElement | undefined
-    if (target === undefined) {
-      const row = dialog.form.createDiv({ cls: "ga-actions" })
-      for (const n of [1, 2, 3, 4, 5, 6])
-        button(row, n + "d6", "", () => {
-          count!.value = String(n)
-        })
-      count = dialog.input(tr("Количество d6"), "3")
-    }
-    const modifier = dialog.input(
-      target === undefined ? tr("Поправка к сумме") : tr("Поправка к уровню · 3d6"),
-      "0"
+    dialog.modalEl.addClass("ga-dice-dialog")
+    const generic = target === undefined
+    const input = dialog.input(
+      generic ? tr("Формула кубиков") : tr("Поправка к уровню · 3d6"),
+      generic ? "3d6" : "0",
+      generic ? "3d6+2" : "0"
     )
+    input.addClass("ga-dice-input")
+    if (generic) {
+      const row = dialog.form.createDiv({ cls: "ga-dice-presets" })
+      for (const count of [1, 2, 3, 4, 5, 6]) {
+        button(row, count + "d6", "", () => {
+          let modifier = 0
+          try {
+            modifier = damageDice(input.value).modifier
+          } catch {
+            /* Start with a valid formula. */
+          }
+          input.value = count + "d6" + (modifier ? (modifier > 0 ? "+" : "") + modifier : "")
+          input.focus()
+        })
+      }
+      dialog.help(tr("Например, 3d6+2 или 2d6-1."))
+    }
     const scene = this.data.maps.find((m) => m.id === this.data.current)
     const mods = scene && target !== undefined ? adjustments(scene).filter((x) => x.on) : []
     const bonus = sum(mods)
@@ -273,39 +293,90 @@ export default class GurpsAtlas extends Plugin {
         preview.setText(
           breakdown(mods) +
             tr(" · Разовая ") +
-            modifier.value +
+            input.value +
             tr(" → уровень ") +
-            (target! + bonus + Number(modifier.value))
+            (target! + bonus + Number(input.value))
         )
-      modifier.oninput = update
+      input.oninput = update
       update()
     }
-    const result = dialog.form.createDiv({ cls: "ga-result" })
+    const result = dialog.form.createDiv({
+      cls: "ga-result",
+      attr: { "aria-live": "polite", "aria-atomic": "true" }
+    })
     const history = dialog.form.createDiv({ cls: "ga-history" })
+    let rolled = false
     const refresh = () => {
-      result.setText(this.log[0] ?? "")
+      result.empty()
       history.empty()
-      for (const text of this.log.slice(1)) history.createDiv({ text })
+      const latest = this.log[0]
+      if (latest) {
+        const { result: value, label } = latest
+        result.createDiv({
+          cls: "ga-dice-kicker",
+          text: [rolled ? tr("Результат") : tr("Последний бросок"), label, value.formula]
+            .filter(Boolean)
+            .join(" · ")
+        })
+        const total = result.createDiv({ cls: "ga-dice-total" })
+        total.createEl("strong", { text: String(value.total) })
+        if (value.target !== undefined) {
+          total.createSpan({ text: tr("против") + " " + value.target })
+          const outcome = check(value.total, value.target)
+          result.createDiv({
+            cls:
+              "ga-dice-outcome " +
+              (outcome === "Успех" || outcome === "Критический успех"
+                ? "ga-dice-success"
+                : "ga-dice-failure"),
+            text: term(outcome)
+          })
+        }
+        const faces = result.createDiv({ cls: "ga-dice-faces" })
+        for (const face of value.dice) faces.createSpan({ text: String(face) })
+        if (value.target === undefined && value.modifier)
+          faces.createSpan({
+            cls: "ga-dice-modifier",
+            text: (value.modifier > 0 ? "+" : "") + value.modifier
+          })
+      }
+      if (this.log.length > 1) {
+        history.createEl("strong", { text: tr("История бросков") })
+        for (const entry of this.log.slice(1))
+          history.createDiv({ text: [entry.label, rollText(entry.result)].filter(Boolean).join(" · ") })
+      }
+    }
+    const parseFormula = (formula: string) => {
+      try {
+        return damageDice(formula)
+      } catch {
+        input.focus()
+        throw Error(tr("Введите формулу вида 3d6+2 (от 1 до 100 кубиков)."))
+      }
     }
     const run = () => {
       try {
-        const value = roll(count ? asNumber(count, 1, 100) : 3, asNumber(modifier) + bonus, target)
-        this.log.unshift(label ? label + " · " + value : value)
+        const { count, modifier } = generic
+          ? parseFormula(input.value)
+          : { count: 3, modifier: asNumber(input) + bonus }
+        const value = rollDice(count, modifier, target)
+        rolled = true
+        this.log.unshift({ label, result: value })
         this.log.length = Math.min(20, this.log.length)
         refresh()
+        submit.setText(tr("Бросить ещё раз"))
       } catch (e) {
         new Notice(String(e))
       }
     }
-    const b = dialog.form.createEl("button", { type: "submit", cls: "mod-cta", text: tr("Бросить") })
+    const submit = dialog.form.createEl("button", { type: "submit", cls: "mod-cta", text: tr("Бросить") })
+    submit.type = "submit"
     dialog.form.onsubmit = (e) => {
       e.preventDefault()
       run()
     }
-    if (target !== undefined && !mods.length) {
-      run()
-      b.setText(tr("Бросить ещё раз"))
-    } else refresh()
+    if (target !== undefined && !mods.length) run()
+    else refresh()
     dialog.open()
   }
   sheetId(file: TFile) {

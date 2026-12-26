@@ -207,14 +207,32 @@ export function check(total: number, target: number) {
   return "Успех"
 }
 
-export function roll(count: number, modifier: number, target?: number) {
+export type DiceResult = {
+  dice: number[]
+  modifier: number
+  total: number
+  target?: number
+  formula: string
+}
+export function rollDice(count: number, modifier: number, target?: number, random = Math.random): DiceResult {
   if (!Number.isInteger(count) || count < 1 || count > 100 || !Number.isSafeInteger(modifier))
     throw Error(tr("Введите от 1 до 100 кубиков и целую поправку"))
-  const dice = Array.from({ length: count }, () => 1 + Math.floor(6 * Math.random()))
+  const dice = Array.from({ length: count }, () => 1 + Math.floor(6 * random()))
   const sum = dice.reduce((a, b) => a + b, 0)
   const sign = modifier ? (modifier > 0 ? "+" : "") + modifier : ""
-  const faces = "[" + dice.join(" · ") + "]"
-  if (target === undefined) return `${count}d6${sign}  ${faces} = ${sum + modifier}`
-  const level = target + modifier
-  return `${faces} = ${sum} ${tr("против")} ${level} · ${term(check(sum, level))}`
+  return {
+    dice,
+    modifier,
+    total: target === undefined ? sum + modifier : sum,
+    target: target === undefined ? undefined : target + modifier,
+    formula: count + "d6" + (target === undefined ? sign : "")
+  }
+}
+export function rollText(result: DiceResult) {
+  const faces = "[" + result.dice.join(" · ") + "]"
+  if (result.target === undefined) return `${result.formula}  ${faces} = ${result.total}`
+  return `${faces} = ${result.total} ${tr("против")} ${result.target} · ${term(check(result.total, result.target))}`
+}
+export function roll(count: number, modifier: number, target?: number) {
+  return rollText(rollDice(count, modifier, target))
 }
